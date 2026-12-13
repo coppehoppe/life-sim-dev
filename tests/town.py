@@ -101,6 +101,9 @@ with sync_playwright() as pw:
                 if(player.zone!==z||Math.abs(player.y-y-16)>4||
                    Math.abs(player.x-x)>doorHalf(f)||!walkable(player.x,player.y,z))
                    throw Error('Door '+f.id);
+                const own=z===player.home&&f===m.facilities[homes[player.houseId-1].slot];
+                if($('homeRoom').open!==own||!!player.inside!==own)throw Error('Entry '+f.id);
+                if(own)$('roomExit').click();
               }
               count++;
             }
