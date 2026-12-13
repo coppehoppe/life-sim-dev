@@ -58,6 +58,9 @@ p{line-height:1.65}
 #conversationRelation{font-size:13px}
 #conversationReply{font-size:16px;line-height:1.5;min-height:3em;margin:8px 0 12px}
 #conversationTopics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#conversationTopics.reunion,#answerChoices:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#answerChoices{margin-bottom:8px}
+#conversation #answerChoices button{background:#e0efdf;border-color:#78977d}
 #conversation button{padding:6px 2px;min-height:44px;font-size:15px;border-radius:10px;
   color:#214d40;border:1px solid #879e8c;background:#fffdf5;touch-action:manipulation}
 #conversation button:disabled{background:#e7ecdd;color:#456554}
@@ -147,10 +150,15 @@ p{line-height:1.65}
     <span id="conversationRelation"></span>
   </div>
   <p id="conversationReply" aria-live="polite"></p>
+  <div id="answerChoices" role="group" aria-label="返事を選ぶ" hidden>
+    <button id="answerWell">元気だよ</button>
+    <button id="answerTired">ちょっと疲れた</button>
+  </div>
   <div id="conversationTopics" role="group" aria-label="話題を選ぶ">
     <button data-topic="greeting">あいさつ</button>
     <button data-topic="day">今どう？</button>
     <button data-topic="work">仕事の話</button>
+    <button id="recallTalk" data-topic="recall" hidden>この前の話</button>
   </div>
   <button id="conversationClose">やめる</button>
 </dialog>
@@ -1518,6 +1526,113 @@ function conversationReply(n,topic,prior){
     zones[n.zone]+'でのんびりしてるよ。そっちは元気？';
 }
 
+// 会話で選んだ最後の話題だけ残す。挨拶は仕事や近況の話を上書きしない。
+function rememberTalk(n,topic){
+  if(!['greeting','day','work'].includes(topic))return;
+  if(topic==='greeting'&&n.lastTalk&&n.lastTalk.topic!=='greeting')return;
+  n.lastTalk={
+    topic,zone:n.zone,targetZone:n.targetZone,action:n.action,nextAction:n.nextAction,
+    child:n.child,job:n.job,cargo:n.cargo,workPoints:n.workPoints,
+    schoolVisits:n.schoolVisits||0,hunger:n.hunger,fatigue:n.fatigue,skill:n.skill
+  };
+}
+
+function recallTalk(n){
+  const old=n.lastTalk;
+  if(!old)return '';
+  const here=zones[n.zone],there=zones[old.zone];
+  const reunion=old.zone===n.zone?'また'+here+'で会えたね。':
+    '前は'+there+'で会ったね。今日は'+here+'でばったりだね。';
+  if(old.topic==='greeting')return reunion;
+  if(old.topic==='work'){
+    if(old.child){
+      const before=old.zone===SCHOOL&&
+        (schoolActivities[old.action]||schoolActivities[old.nextAction]);
+      const now=n.zone===SCHOOL&&schoolActivities[n.action];
+      if(now&&before!==now)return 'この前は'+(before?before.name:'学校')+'の話をしたね。今は'+now.name+'にいるよ。';
+      if((n.schoolVisits||0)>old.schoolVisits)return '学校の話、覚えてる？　あのあとも学校で過ごしたよ。';
+      if(n.targetZone===SCHOOL&&n.zone!==SCHOOL)return '前に話した学校に、今から行くところだよ。';
+      return before?'この前は'+before.name+'の話をしたね。今は'+here+'にいるよ。':'この前も学校の話をしたね。'+reunion;
+    }
+    if(n.job!==old.job)return 'この前は'+jobs[old.job]+'の仕事の話をしたね。';
+    const product=productNames[n.job],sent=n.workPoints-old.workPoints;
+    if(sent>0)return 'あのあと、'+product+'を'+sent+'個納めたよ。';
+    if(n.cargo>old.cargo)return 'この前より'+product+'が増えたよ。今は'+n.cargo+'個あるんだ。';
+    if(n.cargo>0)return '前に話した'+product+'、今は'+n.cargo+'個持ってるよ。';
+    return 'この前は'+jobs[n.job]+'の仕事の話をしたね。'+reunion;
+  }
+  // 「今どう？」で実際に返した話題と同じ優先順で振り返る。
+  if(old.hunger>=65)return n.hunger<65?
+    'この前はおなかがぺこぺこだったけど、今はもう平気だよ。':
+    'この前も話したけど、今もおなかがすいてるんだ。';
+  if(old.fatigue>=65)return n.fatigue<65?
+    'この前は疲れてたけど、今はだいぶ楽だよ。':
+    'この前みたいに、ちょっとひと休みしたいな。';
+  if(old.targetZone!=null&&old.targetZone!==old.zone){
+    const place=zones[old.targetZone];
+    if(n.zone===old.targetZone)return '前に'+place+'に行くって話したよね。ここで会えたね！';
+    if(n.targetZone===old.targetZone)return 'この前話した'+place+'に向かってるよ。';
+    return 'この前は'+place+'に向かう途中で会ったね。今は'+here+'にいるよ。';
+  }
+  if(old.action==='仕事'&&n.workPoints>old.workPoints)return '仕事中に声をかけてくれたよね。あのあと納品したよ。';
+  if(old.action==='訓練'&&n.skill>old.skill)return '前に会ったあとも、訓練を続けたよ。';
+  if(old.action==='遊び')return '前に会ったときは遊んでたね。'+reunion;
+  return reunion;
+}
+
+function openingWords(n,prior){
+  const hour=elapsed%600;
+  const hello=hour<150?'おはよう':hour<450?'こんにちは':'こんばんは';
+  const familiar=prior?.affinity>=40;
+  const outgoing=n.social>=65,quiet=n.social<40;
+  const name=prior? '、'+player.name:'';
+  const start=hello+name+(outgoing?'！　':'。');
+  const days=Math.floor(elapsed/600)-Math.floor(n.lastVisit/600);
+  if(n.lastAnswer?.tired&&n.lastAnswer.meeting===prior?.meetings){
+    return start+(days===1?'昨日は疲れてたよね。今日はどう？':quiet?'あのあと、少しは休めた？':'疲れたって言ってたけど、少しは休めた？');
+  }
+  if(n.lastAnswer&&n.lastAnswer.meeting===prior?.meetings){
+    return start+(days===0?'さっきは元気そうだったね。今はどう？':outgoing?'今日も元気いっぱい？':'この前は元気そうだったね。今日はどう？');
+  }
+  if(n.lastTalk){
+    if(days===0)return start+(outgoing?'また会ったね！　今度は何の話？':quiet?'また、声をかけてくれたんだ。':'今日はよく会うね。');
+    if(days===1)return start+(quiet?'昨日は話せてよかった。':'昨日の続き、話そうか？');
+    return start+(familiar?'久しぶり！　会いたかったよ。':'しばらくぶりだね。元気だった？');
+  }
+  if(prior)return start+(familiar?'顔が見られてうれしいな。':'少し話そうか。');
+  return start+(outgoing?'初めまして！　話しかけてくれてうれしいな。':quiet?'…はじめまして。':'初めまして。少しお話ししませんか？');
+}
+
+function countConversation(state){
+  const {n}=state;
+  if(!state.spoken){
+    state.spoken=true;
+    if(townArt)n.lastVisit=elapsed;
+    const current=meet(player,n,2);
+    player.chatCooldown=n.chatCooldown=elapsed+12;
+    selectResident(n);
+    $('conversationRelation').textContent=relationLabel(player,n,current);
+    $('conversationClose').textContent='またね';
+  }
+}
+
+function respondToPlayer(tired){
+  const state=conversationState;
+  if(!conversation.open||!state||$('answerChoices').hidden)return;
+  countConversation(state);
+  state.answered=true;
+  const n=state.n;
+  n.lastAnswer={tired,meeting:relation(player,n).meetings};
+  $('answerChoices').hidden=true;
+  $('conversationReply').textContent=tired
+    ? n.child?'それなら、ちょっと休もうよ。':n.social<40?'……無理しないでね。ゆっくりでいいから。':
+      n.zone===0?'広場のベンチ、座っていったら？':n.diligence>=65?'頑張ったんだね。今日は早めに休んでね。':'そっか。少し足を休めていこうよ。'
+    : n.child?'よかった！　今度、かけっこしようよ！':n.social>=65?'よかった！　その元気、ちょっと分けてほしいな。':
+      n.social<40?'……よかった。ちょっと安心した。':'それならよかった。いい一日になりそうだね。';
+}
+$('answerWell').onclick=()=>respondToPlayer(false);
+$('answerTired').onclick=()=>respondToPlayer(true);
+
 function startConversation(n){
   if(conversation.open)return false;
   if(!n||n.player||n.inside||n.zone!==player.zone||distanceToHero(n)>62){
@@ -1541,7 +1656,14 @@ function startConversation(n){
   }
   $('conversationName').textContent=n.name;
   $('conversationRelation').textContent=prior?relationLabel(player,n,prior):'初対面';
-  $('conversationReply').textContent=n.social>=65?'やあ！　何の話をしようか？':n.social<40?'…うん、どうしたの？':'少し話そうか。';
+  conversationState.recall=townArt?recallTalk(n):'';
+  $('recallTalk').hidden=!conversationState.recall;
+  $('conversationTopics').classList.toggle('reunion',!!conversationState.recall);
+  const followUp=townArt&&n.lastAnswer&&n.lastAnswer.meeting===prior?.meetings;
+  $('answerChoices').hidden=!followUp;
+  $('answerWell').textContent=followUp&&n.lastAnswer.tired?'もう元気だよ':'元気だよ';
+  $('answerTired').textContent=followUp&&n.lastAnswer.tired?'まだ疲れてる':'ちょっと疲れた';
+  $('conversationReply').textContent=townArt?openingWords(n,prior):n.social>=65?'やあ！　何の話をしようか？':n.social<40?'…うん、どうしたの？':'少し話そうか。';
   for(const button of $('conversationTopics').children){
     button.disabled=false;button.classList.remove('current');
     if(button.dataset.topic==='work')button.textContent=n.child?'学校の話':'仕事の話';
@@ -1553,19 +1675,22 @@ function startConversation(n){
 
 $('conversationTopics').onclick=e=>{
   const button=e.target;
-  if(!conversation.open||button.disabled||!button.dataset.topic)return;
+  if(!conversation.open||button.hidden||button.disabled||!button.dataset.topic)return;
   const state=conversationState,{n,prior}=state;
   button.disabled=true;
   for(const item of $('conversationTopics').children)item.classList.toggle('current',item===button);
-  if(!state.spoken){
-    state.spoken=true;
-    const current=meet(player,n,2);
-    player.chatCooldown=n.chatCooldown=elapsed+12;
-    selectResident(n);
-    $('conversationRelation').textContent=relationLabel(player,n,current);
-    $('conversationClose').textContent='またね';
+  countConversation(state);
+  const topic=button.dataset.topic;
+  let reply=topic==='recall'?state.recall:conversationReply(n,topic,prior);
+  if(townArt){
+    rememberTalk(n,topic);
+    $('answerChoices').hidden=topic!=='day'||!!state.answered;
+    $('answerWell').textContent='元気だよ';
+    $('answerTired').textContent='ちょっと疲れた';
+    if(state.answered&&topic==='day')reply=reply.replace('そっちは元気？','');
+    if(!state.answered&&topic==='day'&&!reply.endsWith('？'))reply+=n.social<40?'　そっちは？':'　そっちは元気？';
   }
-  $('conversationReply').textContent=conversationReply(n,button.dataset.topic,prior);
+  $('conversationReply').textContent=reply;
 };
 
 function endConversation(){
