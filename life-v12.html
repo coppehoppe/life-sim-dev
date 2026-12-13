@@ -114,6 +114,27 @@ p{line-height:1.65}
   #social #caller:not([hidden]){padding-inline:5px;font-size:13px}
   #caller span{font-size:12px}
 }
+#conversation[open]:has(> #inviteWalk:not([hidden])){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:6px
+}
+#conversation>:not(#inviteWalk,#conversationClose){grid-column:1/-1}
+#conversation #inviteWalk{margin-top:8px;color:#584123;background:#faebc9;border-color:#b28d51}
+#conversation #inviteWalk:disabled{background:#e7e5d6;color:#526256}
+#walkChoices:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+#conversation #walkChoices button{background:#faebc9;color:#584123;border-color:#b28d51}
+#conversation #walkChoices button:active,#conversation #inviteWalk:active{background:#f2d99f}
+#walkInfo:not([hidden]){
+  grid-column:1/3;min-width:0;margin:0;padding:4px 8px;
+  font-size:14px;line-height:1.25;color:#214d40;font-weight:600;
+  background:#e5ebdc;border-radius:9px;min-height:44px;
+  display:flex;align-items:center;gap:5px;overflow-wrap:anywhere
+}
+#social #endWalk{grid-column:3;min-width:78px;min-height:44px;background:#fff8e8;border-color:#b28d51;color:#694823}
+@media(max-width:355px){
+  #walkInfo:not([hidden]){font-size:13px;padding-inline:6px}
+  #social #endWalk{min-width:66px}
+}
+
 </style><main id="home">
 <div id="play">
 <header><div><b id="place">中央広場</b><span id="clock">朝1刻</span><span id="marketBadge" hidden></span></div>
@@ -122,6 +143,7 @@ p{line-height:1.65}
 <section id="social" aria-label="住民との交流">
 <span id="neighbors"></span>
 <button id="caller" hidden><strong id="callerName"></strong><span id="callerLine"></span></button><button id="call">おーい！</button><button id="talk">話す</button>
+<span id="walkInfo" hidden></span><button id="endWalk" hidden>別れる</button>
 </section>
 <div id="hero"><b id="heroAction"></b><label>スタミナ <progress id="stamina" max="100" value="100"></progress> <span id="staminaText">100</span></label><div id="heroBudget"></div></div>
 <section id="actions" aria-label="主人公の行動"><button id="work">仕事</button><button id="deliver">納品</button><button id="eat">食事</button><button id="train">訓練</button><button id="rest">休息</button><button id="drink">水を飲む</button></section>
@@ -175,6 +197,8 @@ p{line-height:1.65}
     <button data-topic="work">仕事の話</button>
     <button id="recallTalk" data-topic="recall" hidden>この前の話</button>
   </div>
+  <button id="inviteWalk" hidden>一緒に歩こう</button>
+  <div id="walkChoices" hidden><button id="toFountain">噴水へ</button><button id="toBench">ベンチへ</button></div>
   <button id="conversationClose">やめる</button>
 </dialog>
 <dialog id="homeRoom" aria-labelledby="roomTitle">
@@ -323,7 +347,7 @@ function safePath(x,y,a,b){
   return best||legacyPath(x,y,a,b);
 }
 
-function legacyPath(x,y,a,b){if(!walkable(a,b))return [];if(clearSegment(x,y,a,b))return [[a,b]];let p=[[x,y],[a,b],...corners()],dist=p.map(()=>Infinity),prev=p.map(()=>-1),seen=new Set;dist[0]=0;while(seen.size<p.length){let i=-1;for(let j=0;j<p.length;j++)if(!seen.has(j)&&(i<0||dist[j]<dist[i]))i=j;if(i<0||!Number.isFinite(dist[i]))break;if(i===1){let out=[];while(i>0){out.unshift(p[i]);i=prev[i]}return out}seen.add(i);for(let j=1;j<p.length;j++)if(!seen.has(j)&&clearSegment(...p[i],...p[j])){let d=dist[i]+Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);if(d<dist[j]){dist[j]=d;prev[j]=i}}}return []}function face(n,o){let dx=o.x-n.x,dy=o.y-n.y;n.dir=Math.abs(dx)>Math.abs(dy)?dx>=0?'right':'left':dy>=0?'down':'up'}function chatPair(a,b){if(a.chatUntil>elapsed||b.chatUntil>elapsed||(a.chatCooldown||0)>elapsed||(b.chatCooldown||0)>elapsed)return false;let d=Math.hypot(a.x-b.x,a.y-b.y);if(d<24||d>62||nearEntrance(a)||nearEntrance(b))return false;let pa=a.path[0],pb=b.path[0],walking=false;if(pa&&pb){let ax=pa[0]-a.x,ay=pa[1]-a.y,bx=pb[0]-b.x,by=pb[1]-b.y;walking=(ax*bx+ay*by)/(Math.hypot(ax,ay)*Math.hypot(bx,by)||1)>.8}if(!walking&&(a.path.length||b.path.length||road(a.x,a.y)||road(b.x,b.y)))return false;let end=elapsed+(walking?4:2)+rand(3);a.chatUntil=b.chatUntil=end;a.chatCooldown=b.chatCooldown=end+12;a.chatPartner=b;b.chatPartner=a;a.chatMode=b.chatMode=walking?'walk':'stand';if(!walking){a.walking=b.walking=false;face(a,b);face(b,a)}meet(a,b,2);bubble(a,'こんにちは！');bubble(b,'♪');return true} function bodyClear(n,x,y,a,b,local){if(!clearSegment(x,y,a,b))return false;let dx=a-x,dy=b-y,len=dx*dx+dy*dy;return !local.some(o=>{if(o===n||o.inside||(!n.player&&!o.player))return false;let t=clamp(((o.x-x)*dx+(o.y-y)*dy)/(len||1),0,1),d0=Math.hypot(o.x-x,o.y-y),d1=Math.hypot(o.x-a,o.y-b),d=Math.hypot(o.x-x-t*dx,o.y-y-t*dy);return d0<12?d1<d0+.001:d<12})}function stepAvoid(n,dx,dy,k,local,preferRoad){let ox=n.x,oy=n.y;if(k<=0)return false;let nearby=local.filter(o=>o!==n&&!o.inside&&Math.hypot(o.x-ox,o.y-oy)<48),sign=n.avoidSide||1;let angles=[0,sign*.22,-sign*.22,sign*.45,-sign*.45,sign*.8,-sign*.8,sign*1.25,-sign*1.25,sign*1.57,-sign*1.57];let go=(vx,vy)=>{let x=ox+vx*k,y=oy+vy*k;if(!bodyClear(n,ox,oy,x,y,nearby))return false;n.x=x;n.y=y;return true};if(!n.player){let front=nearby.filter(o=>!o.player).map(o=>{let x=o.x-ox,y=o.y-oy;return {person:o,forward:x*dx+y*dy,side:-x*dy+y*dx}}).filter(o=>o.forward>3&&o.forward<35&&Math.abs(o.side)<12).sort((a,b)=>a.forward-b.forward);if(front.length===1&&!nearEntrance(n)&&!n.detour&&preferRoad&&road(ox,oy)){let o=front[0];if(!(n.softUntil>elapsed)){n.softSide=Math.abs(o.side)>3?(o.side>0?-1:1):1;n.softUntil=elapsed+.65}let ang=n.softSide*Math.min(.50,Math.max(.24,(35-o.forward)/38)),vx=dx*Math.cos(ang)-dy*Math.sin(ang),vy=dy*Math.cos(ang)+dx*Math.sin(ang);let x=ox+vx*Math.max(k,22),y=oy+vy*Math.max(k,22);let clear=nearby.every(p=>p.player||p===o.person||Math.hypot(p.x-x,p.y-y)>12);if(clear&&road(x,y)&&clearSegment(ox,oy,x,y)&&go(vx,vy))return true}}if(go(dx,dy))return true;let best=null;for(let ang of angles){let vx=dx*Math.cos(ang)-dy*Math.sin(ang),vy=dy*Math.cos(ang)+dx*Math.sin(ang),x=ox+vx*k,y=oy+vy*k;if(!bodyClear(n,ox,oy,x,y,nearby))continue;let score=Math.cos(ang)*16+(preferRoad&&road(x,y)?1:0);if(!best||score>best.score)best={x,y,score}}if(!best)return false;n.x=best.x;n.y=best.y;return true}function freeSpot(n,x,y,local,r=24){return walkable(x,y)&&!local.some(o=>o!==n&&!o.inside&&Math.hypot(o.x-x,o.y-y)<r)}function reserveDetour(n,goal,local){let dx=goal[0]-n.x,dy=goal[1]-n.y,d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;let sign=n.avoidSide||1;let candidates=[];for(let radius of [45,75,115,155])for(let a of [sign*1.1,sign*1.57,sign*2.1,-sign*1.1,-sign*1.57,Math.PI]){let x=n.x+(dx*Math.cos(a)-dy*Math.sin(a))*radius,y=n.y+(dy*Math.cos(a)+dx*Math.sin(a))*radius;if(freeSpot(n,x,y,local,30)&&clearSegment(n.x,n.y,x,y)&&bodyClear(n,n.x,n.y,n.x+(x-n.x)*.12,n.y+(y-n.y)*.12,local))candidates.push({x,y,score:radius+(road(x,y)?0:25)+Math.abs(a)*10})}candidates.sort((a,b)=>a.score-b.score);return candidates.length?[candidates[0].x,candidates[0].y]:null}function entryPoint(n){let [x,y]=door(n);return [x,Math.min(MH-20,y+34)]}function nearEntrance(n){return obstacles(n.zone).some(f=>Math.hypot(n.x-f.x-f.w/2,n.y-f.y-f.h)<75)||n.y<105||n.y>MH-105} let area=0,day=1,year=128,sim=0,decision=0;const player=people[0];Object.assign(player,{zone:0,path:[],dir:'down',fatigue:15,hunger:20,stamina:100,phase:0,skill:0,work:0,action:'自由行動',home:1,job:0,battle:0});const names=['エリシア','レオン','ミリア','ノア','セシル','リーナ','ガルド','ルカ','エマ','フィン','ロイ','ソフィア'];let seed=914;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}function rand(n){return Math.floor(rnd()*n)}people=[player];for(let i=0;i<239;i++){let home=i%4+1,j=rand(4),b=rand(4),g=i%2,child=i<60;people.push({name:names[i%names.length]+'・'+(Math.floor(i/names.length)+1),g,h:rand(2),b:rand(2),hc:rand(12),sc:rand(6),zone:home,home,job:j,battle:b,child,age:child?rand(6):6+rand(23),diligence:20+rand(80),social:20+rand(80),ambition:20+rand(80),fatigue:rand(25),hunger:rand(40),stamina:100,phase:0,work:0,skill:0,dir:'down',x:nodes[i%9][0],y:nodes[i%9][1],path:[],action:'自宅',remaining:rand(12)+2,inside:true,walking:false})}const occupiedHomes=homes.filter(h=>h.slot!==6);let cursor=0;const adults=people.slice(1).filter(n=>!n.child),children=people.slice(1).filter(n=>n.child);function assignHome(n,h){n.houseId=h.id;n.home=h.zone;n.zone=h.zone;n.familyId=h.id;n.id=people.indexOf(n);n.spouseId=null;n.parentIds=[];h.members.push(n.id)}assignHome(player,occupiedHomes[0]);player.zone=0;player.age=6;player.child=false;let men=adults.filter(n=>n.g===0),women=adults.filter(n=>n.g===1);for(let i=1;i<96;i++){let h=occupiedHomes[i],a=(i%2?men:women).shift()||(men.shift()||women.shift());if(a)assignHome(a,h);if(i<=60){let b=(a.g===0?women:men).shift();if(b){assignHome(b,h);a.spouseId=b.id;b.spouseId=a.id}}}for(let n of [...men,...women]){let h=occupiedHomes[1+(cursor++%95)];assignHome(n,h)}let families=occupiedHomes.filter(h=>h.members.some(id=>people[id].spouseId!==null));for(let i=0;i<children.length;i++){let h=families[i%families.length],n=children[i];assignHome(n,h);n.parentIds=h.members.filter(id=>!people[id].child&&people[id].spouseId!==null);for(let id of n.parentIds)people[id].age=Math.max(people[id].age,n.age+6); }for(let n of people){if(n.child){n.job=null;n.battle=null}else{n.b=n.job%2;}n.inside=!n.player;}const relations=new Map;let relationshipRevision=0;function relationKey(a,b){return Math.min(a.id,b.id)+':'+Math.max(a.id,b.id)}function relation(a,b){return relations.get(relationKey(a,b))}function meet(a,b,amount=2){if(a===b)return;let key=relationKey(a,b),v=relations.get(key)||{a:Math.min(a.id,b.id),b:Math.max(a.id,b.id),affinity:0,meetings:0};v.affinity=clamp(v.affinity+amount,0,100);v.meetings++;relations.set(key,v);relationshipRevision++;return v}function personality(n){return [n.diligence>=65?'勤勉':n.diligence<40?'マイペース':'堅実',n.social>=65?'社交的':n.social<40?'控えめ':'穏やか',n.ambition>=65?'向上心旺盛':n.ambition<40?'のんびり':'慎重'].join('・')}function profileInit(){let state=71423;const roll=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};for(let n of people){for(let key of ['diligence','social','ambition'])if(n[key]===undefined)n[key]=50;n.talents=Array.from({length:8},()=>Math.floor(roll()*100));n.abilities=Array.from({length:8},()=>n.child?0:Math.floor(roll()*30));n.personality=personality(n)}for(let n of people){if(n.spouseId!==null&&n.id<n.spouseId)meet(n,people[n.spouseId],65);for(let id of n.parentIds)meet(n,people[id],70)}}profileInit();function relationList(n){return [...relations.values()].filter(v=>v.a===n.id||v.b===n.id).map(v=>({other:people[v.a===n.id?v.b:v.a],...v})).sort((a,b)=>b.affinity-a.affinity||a.other.id-b.other.id)}function relationLabel(n,o,v){if(n.spouseId===o.id)return '配偶者';if(n.parentIds.includes(o.id))return '親';if(o.parentIds.includes(n.id))return '子';return v.affinity>=40?'友人':v.affinity>=15?'知人':'面識あり'}
+function legacyPath(x,y,a,b){if(!walkable(a,b))return [];if(clearSegment(x,y,a,b))return [[a,b]];let p=[[x,y],[a,b],...corners()],dist=p.map(()=>Infinity),prev=p.map(()=>-1),seen=new Set;dist[0]=0;while(seen.size<p.length){let i=-1;for(let j=0;j<p.length;j++)if(!seen.has(j)&&(i<0||dist[j]<dist[i]))i=j;if(i<0||!Number.isFinite(dist[i]))break;if(i===1){let out=[];while(i>0){out.unshift(p[i]);i=prev[i]}return out}seen.add(i);for(let j=1;j<p.length;j++)if(!seen.has(j)&&clearSegment(...p[i],...p[j])){let d=dist[i]+Math.hypot(p[i][0]-p[j][0],p[i][1]-p[j][1]);if(d<dist[j]){dist[j]=d;prev[j]=i}}}return []}function face(n,o){let dx=o.x-n.x,dy=o.y-n.y;n.dir=Math.abs(dx)>Math.abs(dy)?dx>=0?'right':'left':dy>=0?'down':'up'}function chatPair(a,b){if(walkingTogether(a)||walkingTogether(b))return false;if(a.chatUntil>elapsed||b.chatUntil>elapsed||(a.chatCooldown||0)>elapsed||(b.chatCooldown||0)>elapsed)return false;let d=Math.hypot(a.x-b.x,a.y-b.y);if(d<24||d>62||nearEntrance(a)||nearEntrance(b))return false;let pa=a.path[0],pb=b.path[0],walking=false;if(pa&&pb){let ax=pa[0]-a.x,ay=pa[1]-a.y,bx=pb[0]-b.x,by=pb[1]-b.y;walking=(ax*bx+ay*by)/(Math.hypot(ax,ay)*Math.hypot(bx,by)||1)>.8}if(!walking&&(a.path.length||b.path.length||road(a.x,a.y)||road(b.x,b.y)))return false;let end=elapsed+(walking?4:2)+rand(3);a.chatUntil=b.chatUntil=end;a.chatCooldown=b.chatCooldown=end+12;a.chatPartner=b;b.chatPartner=a;a.chatMode=b.chatMode=walking?'walk':'stand';if(!walking){a.walking=b.walking=false;face(a,b);face(b,a)}meet(a,b,2);bubble(a,'こんにちは！');bubble(b,'♪');return true} function bodyClear(n,x,y,a,b,local){if(!clearSegment(x,y,a,b))return false;let dx=a-x,dy=b-y,len=dx*dx+dy*dy;return !local.some(o=>{if(o===n||o.inside||(!n.player&&!o.player))return false;let t=clamp(((o.x-x)*dx+(o.y-y)*dy)/(len||1),0,1),d0=Math.hypot(o.x-x,o.y-y),d1=Math.hypot(o.x-a,o.y-b),d=Math.hypot(o.x-x-t*dx,o.y-y-t*dy);return d0<12?d1<d0+.001:d<12})}function stepAvoid(n,dx,dy,k,local,preferRoad){let ox=n.x,oy=n.y;if(k<=0)return false;let nearby=local.filter(o=>o!==n&&!o.inside&&Math.hypot(o.x-ox,o.y-oy)<48),sign=n.avoidSide||1;let angles=[0,sign*.22,-sign*.22,sign*.45,-sign*.45,sign*.8,-sign*.8,sign*1.25,-sign*1.25,sign*1.57,-sign*1.57];let go=(vx,vy)=>{let x=ox+vx*k,y=oy+vy*k;if(!bodyClear(n,ox,oy,x,y,nearby))return false;n.x=x;n.y=y;return true};if(!n.player){let front=nearby.filter(o=>!o.player).map(o=>{let x=o.x-ox,y=o.y-oy;return {person:o,forward:x*dx+y*dy,side:-x*dy+y*dx}}).filter(o=>o.forward>3&&o.forward<35&&Math.abs(o.side)<12).sort((a,b)=>a.forward-b.forward);if(front.length===1&&!nearEntrance(n)&&!n.detour&&preferRoad&&road(ox,oy)){let o=front[0];if(!(n.softUntil>elapsed)){n.softSide=Math.abs(o.side)>3?(o.side>0?-1:1):1;n.softUntil=elapsed+.65}let ang=n.softSide*Math.min(.50,Math.max(.24,(35-o.forward)/38)),vx=dx*Math.cos(ang)-dy*Math.sin(ang),vy=dy*Math.cos(ang)+dx*Math.sin(ang);let x=ox+vx*Math.max(k,22),y=oy+vy*Math.max(k,22);let clear=nearby.every(p=>p.player||p===o.person||Math.hypot(p.x-x,p.y-y)>12);if(clear&&road(x,y)&&clearSegment(ox,oy,x,y)&&go(vx,vy))return true}}if(go(dx,dy))return true;let best=null;for(let ang of angles){let vx=dx*Math.cos(ang)-dy*Math.sin(ang),vy=dy*Math.cos(ang)+dx*Math.sin(ang),x=ox+vx*k,y=oy+vy*k;if(!bodyClear(n,ox,oy,x,y,nearby))continue;let score=Math.cos(ang)*16+(preferRoad&&road(x,y)?1:0);if(!best||score>best.score)best={x,y,score}}if(!best)return false;n.x=best.x;n.y=best.y;return true}function freeSpot(n,x,y,local,r=24){return walkable(x,y)&&!local.some(o=>o!==n&&!o.inside&&Math.hypot(o.x-x,o.y-y)<r)}function reserveDetour(n,goal,local){let dx=goal[0]-n.x,dy=goal[1]-n.y,d=Math.hypot(dx,dy)||1;dx/=d;dy/=d;let sign=n.avoidSide||1;let candidates=[];for(let radius of [45,75,115,155])for(let a of [sign*1.1,sign*1.57,sign*2.1,-sign*1.1,-sign*1.57,Math.PI]){let x=n.x+(dx*Math.cos(a)-dy*Math.sin(a))*radius,y=n.y+(dy*Math.cos(a)+dx*Math.sin(a))*radius;if(freeSpot(n,x,y,local,30)&&clearSegment(n.x,n.y,x,y)&&bodyClear(n,n.x,n.y,n.x+(x-n.x)*.12,n.y+(y-n.y)*.12,local))candidates.push({x,y,score:radius+(road(x,y)?0:25)+Math.abs(a)*10})}candidates.sort((a,b)=>a.score-b.score);return candidates.length?[candidates[0].x,candidates[0].y]:null}function entryPoint(n){let [x,y]=door(n);return [x,Math.min(MH-20,y+34)]}function nearEntrance(n){return obstacles(n.zone).some(f=>Math.hypot(n.x-f.x-f.w/2,n.y-f.y-f.h)<75)||n.y<105||n.y>MH-105} let area=0,day=1,year=128,sim=0,decision=0;const player=people[0];Object.assign(player,{zone:0,path:[],dir:'down',fatigue:15,hunger:20,stamina:100,phase:0,skill:0,work:0,action:'自由行動',home:1,job:0,battle:0});const names=['エリシア','レオン','ミリア','ノア','セシル','リーナ','ガルド','ルカ','エマ','フィン','ロイ','ソフィア'];let seed=914;function rnd(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}function rand(n){return Math.floor(rnd()*n)}people=[player];for(let i=0;i<239;i++){let home=i%4+1,j=rand(4),b=rand(4),g=i%2,child=i<60;people.push({name:names[i%names.length]+'・'+(Math.floor(i/names.length)+1),g,h:rand(2),b:rand(2),hc:rand(12),sc:rand(6),zone:home,home,job:j,battle:b,child,age:child?rand(6):6+rand(23),diligence:20+rand(80),social:20+rand(80),ambition:20+rand(80),fatigue:rand(25),hunger:rand(40),stamina:100,phase:0,work:0,skill:0,dir:'down',x:nodes[i%9][0],y:nodes[i%9][1],path:[],action:'自宅',remaining:rand(12)+2,inside:true,walking:false})}const occupiedHomes=homes.filter(h=>h.slot!==6);let cursor=0;const adults=people.slice(1).filter(n=>!n.child),children=people.slice(1).filter(n=>n.child);function assignHome(n,h){n.houseId=h.id;n.home=h.zone;n.zone=h.zone;n.familyId=h.id;n.id=people.indexOf(n);n.spouseId=null;n.parentIds=[];h.members.push(n.id)}assignHome(player,occupiedHomes[0]);player.zone=0;player.age=6;player.child=false;let men=adults.filter(n=>n.g===0),women=adults.filter(n=>n.g===1);for(let i=1;i<96;i++){let h=occupiedHomes[i],a=(i%2?men:women).shift()||(men.shift()||women.shift());if(a)assignHome(a,h);if(i<=60){let b=(a.g===0?women:men).shift();if(b){assignHome(b,h);a.spouseId=b.id;b.spouseId=a.id}}}for(let n of [...men,...women]){let h=occupiedHomes[1+(cursor++%95)];assignHome(n,h)}let families=occupiedHomes.filter(h=>h.members.some(id=>people[id].spouseId!==null));for(let i=0;i<children.length;i++){let h=families[i%families.length],n=children[i];assignHome(n,h);n.parentIds=h.members.filter(id=>!people[id].child&&people[id].spouseId!==null);for(let id of n.parentIds)people[id].age=Math.max(people[id].age,n.age+6); }for(let n of people){if(n.child){n.job=null;n.battle=null}else{n.b=n.job%2;}n.inside=!n.player;}const relations=new Map;let relationshipRevision=0;function relationKey(a,b){return Math.min(a.id,b.id)+':'+Math.max(a.id,b.id)}function relation(a,b){return relations.get(relationKey(a,b))}function meet(a,b,amount=2){if(a===b)return;let key=relationKey(a,b),v=relations.get(key)||{a:Math.min(a.id,b.id),b:Math.max(a.id,b.id),affinity:0,meetings:0};v.affinity=clamp(v.affinity+amount,0,100);v.meetings++;relations.set(key,v);relationshipRevision++;return v}function personality(n){return [n.diligence>=65?'勤勉':n.diligence<40?'マイペース':'堅実',n.social>=65?'社交的':n.social<40?'控えめ':'穏やか',n.ambition>=65?'向上心旺盛':n.ambition<40?'のんびり':'慎重'].join('・')}function profileInit(){let state=71423;const roll=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};for(let n of people){for(let key of ['diligence','social','ambition'])if(n[key]===undefined)n[key]=50;n.talents=Array.from({length:8},()=>Math.floor(roll()*100));n.abilities=Array.from({length:8},()=>n.child?0:Math.floor(roll()*30));n.personality=personality(n)}for(let n of people){if(n.spouseId!==null&&n.id<n.spouseId)meet(n,people[n.spouseId],65);for(let id of n.parentIds)meet(n,people[id],70)}}profileInit();function relationList(n){return [...relations.values()].filter(v=>v.a===n.id||v.b===n.id).map(v=>({other:people[v.a===n.id?v.b:v.a],...v})).sort((a,b)=>b.affinity-a.affinity||a.other.id-b.other.id)}function relationLabel(n,o,v){if(n.spouseId===o.id)return '配偶者';if(n.parentIds.includes(o.id))return '親';if(o.parentIds.includes(n.id))return '子';return v.affinity>=40?'友人':v.affinity>=15?'知人':'面識あり'}
 const marketTrial=new URLSearchParams(location.search).get('market')==='trial';
 const market={stock:[160,100,90,160],sold:[0,0,0,0],delivered:[0,0,0,0],prices:[3,3,3,3],fund:10000,aid:0};const productNames=['農産物','採取素材','加工品','魚'];
 if(marketTrial){
@@ -1325,13 +1349,15 @@ if(sleepUntil&&elapsed>=sleepUntil-1e-8){
   elapsed=sim=sleepUntil;
   sleepUntil=0;player.remaining=0;player.action='自宅';indoorHero.dir='down';
 }
-let total=Math.floor(sim/600);day=total%30+1;year=128+Math.floor(total/30);decision+=dt;let occupied=Array.from({length:zones.length},()=>[]);for(let n of people)if(!n.inside)occupied[n.zone].push(n);for(let n of people){navZone=n.zone;n.sprinting=false;if(n.routeRetry!=null){if(elapsed>=n.routeRetry)route(n,n.zone===n.targetZone?n.targetNode:gate(n));continue}if(n.player&&joy&&joy.drag){drivePlayer(dt,occupied[n.zone]);staminaChange(n,dt,n.sprinting,n.walking);continue}if(!n.path.length)staminaChange(n,dt,false,false);if(n.queued){let local=occupied[n.zone];if(elapsed>=(n.releaseAt||0)&&canEmerge(n,local)){n.entryFrom=null;n.queued=false;n.action='移動：'+n.nextAction;route(n,n.zone===n.targetZone?n.targetNode:gate(n));local.push(n)}else {n.hunger=clamp(n.hunger+dt*.1,0,100);continue}}if(n.chatUntil>elapsed&&n.chatMode==='stand'){n.walking=false;if(n.chatPartner)face(n,n.chatPartner);continue}if(n.chatPartner&&(!(n.chatUntil>elapsed)||n.chatPartner.zone!==n.zone||n.chatPartner.inside||Math.hypot(n.x-n.chatPartner.x,n.y-n.chatPartner.y)>95)){let o=n.chatPartner;n.chatPartner=null;n.chatUntil=0;if(o.chatPartner===n){o.chatPartner=null;o.chatUntil=0}}if(n.path.length){let local=occupied[n.zone],goal=n.path[0];if(changeGateLane(n,local))continue;if(n.detour&&elapsed>n.detourUntil)n.detour=null;let [x,y]=n.detour||goal,dx=x-n.x,dy=y-n.y,d=Math.hypot(dx,dy),step=dt*(n.player?68:39)*WALK*(wantsRun(n)?RUN:1);n.sprinting=wantsRun(n);let terminal=!n.detour&&n.path.length===1;let tolerance=n.detour?5:terminal?(n.endpoint?4:(!n.player?30:.5)):1e-6;
+let total=Math.floor(sim/600);day=total%30+1;year=128+Math.floor(total/30);decision+=dt;updateWalk();let occupied=Array.from({length:zones.length},()=>[]);for(let n of people)if(!n.inside)occupied[n.zone].push(n);for(let n of people){navZone=n.zone;n.sprinting=false;
+if(walkingTogether(n)&&!n.path.length){n.walking=false;continue}
+if(n.routeRetry!=null){if(elapsed>=n.routeRetry)route(n,n.zone===n.targetZone?n.targetNode:gate(n));continue}if(n.player&&joy&&joy.drag){drivePlayer(dt,occupied[n.zone]);staminaChange(n,dt,n.sprinting,n.walking);continue}if(!n.path.length)staminaChange(n,dt,false,false);if(n.queued){let local=occupied[n.zone];if(elapsed>=(n.releaseAt||0)&&canEmerge(n,local)){n.entryFrom=null;n.queued=false;n.action='移動：'+n.nextAction;route(n,n.zone===n.targetZone?n.targetNode:gate(n));local.push(n)}else {n.hunger=clamp(n.hunger+dt*.1,0,100);continue}}if(n.chatUntil>elapsed&&n.chatMode==='stand'){n.walking=false;if(n.chatPartner)face(n,n.chatPartner);continue}if(n.chatPartner&&(!(n.chatUntil>elapsed)||n.chatPartner.zone!==n.zone||n.chatPartner.inside||Math.hypot(n.x-n.chatPartner.x,n.y-n.chatPartner.y)>95)){let o=n.chatPartner;n.chatPartner=null;n.chatUntil=0;if(o.chatPartner===n){o.chatPartner=null;o.chatUntil=0}}if(n.path.length){let local=occupied[n.zone],goal=n.path[0];if(changeGateLane(n,local))continue;if(n.detour&&elapsed>n.detourUntil)n.detour=null;let [x,y]=n.detour||goal,dx=x-n.x,dy=y-n.y,d=Math.hypot(dx,dy),step=dt*(n.player&&!outing?68:39)*WALK*(wantsRun(n)?RUN:1);n.sprinting=wantsRun(n);let terminal=!n.detour&&n.path.length===1;let tolerance=n.detour?5:terminal?(n.endpoint?4:(!n.player?30:.5)):1e-6;
 const adjacent=terminal && d>tolerance && blockedAtFacility(n,local,d);
 
 // 曲がり角の手前で経路点を省くと、建物越しに次の点を目指してしまう。
 const blockedCorner=!terminal&&!n.detour&&d<=16&&!bodyClear(n,n.x,n.y,x,y,local);
 const reached=(d<=tolerance||blockedCorner)&&(n.detour||terminal||clearSegment(n.x,n.y,...n.path[1]));
-if(reached||adjacent){if(n.detour){n.detour=null;n.stall=0;continue}n.path.shift();if(!n.path.length)arrive(n,adjacent);continue}n.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';let k=Math.min(step,d),ux=dx/d,uy=dy/d;let old=[n.x,n.y];let oldDist=d;stepAvoid(n,ux,uy,k,local,!n.detour&&(!n.player||road(x,y)));n.walking=Math.hypot(n.x-old[0],n.y-old[1])>.001;if(n.walking){face(n,{x:n.x+(n.x-old[0]),y:n.y+(n.y-old[1])});n.phase=(n.phase||0)+dt/(n.sprinting?.05:.08)}staminaChange(n,dt,n.sprinting,n.walking);n.blocked=n.walking?0:(n.blocked||0)+dt;n.stall=Math.hypot(x-n.x,y-n.y)<oldDist-.05?Math.max(0,(n.stall||0)-dt*.4):(n.stall||0)+dt;
+if(reached||adjacent){if(n.detour){n.detour=null;n.stall=0;continue}n.path.shift();if(!n.path.length){if(walkingTogether(n))n.walking=false;else arrive(n,adjacent)}continue}n.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up';let k=Math.min(step,d),ux=dx/d,uy=dy/d;let old=[n.x,n.y];let oldDist=d;stepAvoid(n,ux,uy,k,local,!n.detour&&(!n.player||road(x,y)));n.walking=Math.hypot(n.x-old[0],n.y-old[1])>.001;if(n.walking){face(n,{x:n.x+(n.x-old[0]),y:n.y+(n.y-old[1])});n.phase=(n.phase||0)+dt/(n.sprinting?.05:.08)}staminaChange(n,dt,n.sprinting,n.walking);n.blocked=n.walking?0:(n.blocked||0)+dt;n.stall=Math.hypot(x-n.x,y-n.y)<oldDist-.05?Math.max(0,(n.stall||0)-dt*.4):(n.stall||0)+dt;
 // 回避で建物の角に回り込んだら、元の目標への見通しを回復する。
 if(n.stall>.35&&!n.detour&&!clearSegment(n.x,n.y,...goal)){
   const repair=safePath(n.x,n.y,...goal);
@@ -1352,7 +1378,7 @@ if(n.stall>1.2&&!n.detour){let avoid=reserveDetour(n,goal,local);if(avoid){n.det
   }
   draw();drawJoy();requestAnimationFrame(tick);
 }
-function visit(z){if(townArt&&room.open){sleepUntil=0;room.close()}noticeUntil=0;player.gateOffset=undefined;navZone=z;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.targetZone=undefined;area=z;player.zone=z;[player.x,player.y]=spawn(z);player.path=[];player.inside=false;player.nextAction=null;player.remaining=0;player.action='自由行動'}$('travel').innerHTML=zones.map((z,i)=>`<option value="${i}">${z}</option>`).join('');$('go').onclick=()=>{let z=+$('travel').value;returnToMap();if(z===player.zone)return;clearMove();destination(player,z,4,'移動')};$('areas').innerHTML=zones.map((z,i)=>`<button data-z="${i}">${z}</button>`).join('');$('areas').onclick=e=>{if(e.target.dataset.z!==undefined){visit(+e.target.dataset.z);returnToMap()}};
+function visit(z){finishWalk();if(townArt&&room.open){sleepUntil=0;room.close()}noticeUntil=0;player.gateOffset=undefined;navZone=z;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.targetZone=undefined;area=z;player.zone=z;[player.x,player.y]=spawn(z);player.path=[];player.inside=false;player.nextAction=null;player.remaining=0;player.action='自由行動'}$('travel').innerHTML=zones.map((z,i)=>`<option value="${i}">${z}</option>`).join('');$('go').onclick=()=>{let z=+$('travel').value;returnToMap();if(z===player.zone)return;clearMove();destination(player,z,4,'移動')};$('areas').innerHTML=zones.map((z,i)=>`<button data-z="${i}">${z}</button>`).join('');$('areas').onclick=e=>{if(e.target.dataset.z!==undefined){visit(+e.target.dataset.z);returnToMap()}};
 // 観察用。対象の生活や位置を変えず、主人公だけを空いている場所へ移す。
 $('follow').onclick=()=>{
   const target=people[Number(watch.value)];
@@ -1374,7 +1400,7 @@ $('follow').onclick=()=>{
   returnToMap();
 };
 watch.onchange=()=>{$('followNote').textContent=''};
-let joy=null;function canvasPoint(e){let r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*400/r.width,y:(e.clientY-r.top)*cv.height/r.height}}function clearMove(){if(townArt&&room.open){sleepUntil=0;room.close()}player.gateOffset=undefined;navZone=player.zone;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.path=[];player.targetZone=undefined;player.nextAction=null;player.remaining=0;player.inside=false;player.action='自由行動'}
+let joy=null;function canvasPoint(e){let r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*400/r.width,y:(e.clientY-r.top)*cv.height/r.height}}function clearMove(){finishWalk();if(townArt&&room.open){sleepUntil=0;room.close()}player.gateOffset=undefined;navZone=player.zone;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.path=[];player.targetZone=undefined;player.nextAction=null;player.remaining=0;player.inside=false;player.action='自由行動'}
 function returnToMap(){window.scrollTo(0,0)}
 $('shortcuts').onclick=e=>{
   const id=e.target.closest('button')?.dataset.view;
@@ -1551,6 +1577,7 @@ function answerCaller(){
 }
 $('caller').onclick=answerCaller;
 function showNeighbors(local){
+  if(outing)return;
   if(townArt&&updateCaller(local))return;
   if(elapsed<noticeUntil)return;
   const n=nearestResident(local);
@@ -1686,6 +1713,10 @@ function openingWords(n,prior){
   if(n.lastAnswer&&n.lastAnswer.meeting===prior?.meetings){
     return start+(days===0?'さっきは元気そうだったね。今はどう？':outgoing?'今日も元気いっぱい？':'この前は元気そうだったね。今日はどう？');
   }
+  if(n.lastOuting&&n.lastOuting.meeting===prior?.meetings){
+    const when=days===0?'さっき':days===1?'昨日':'この前';
+    return start+when+'は一緒に'+n.lastOuting.place+'まで歩けて楽しかったよ。';
+  }
   if(n.lastTalk){
     if(days===0)return start+(outgoing?'また会ったね！　今度は何の話？':quiet?'また、声をかけてくれたんだ。':'今日はよく会うね。');
     if(days===1)return start+(quiet?'昨日は話せてよかった。':'昨日の続き、話そうか？');
@@ -1725,7 +1756,177 @@ function respondToPlayer(tired){
 $('answerWell').onclick=()=>respondToPlayer(false);
 $('answerTired').onclick=()=>respondToPlayer(true);
 
+// ふたりが同じ速さで歩く前提で、曲がり角でも離れすぎない経路を選ぶ。
+function pairRoute(n,f){
+  const z=player.zone;
+  if(!n||n===player||n.zone!==z||n.inside||player.inside||MAPS[z]?.id!=='C0'||
+     !f||!['噴水','ベンチ'].includes(f.name))return null;
+  const previous=navZone;
+  navZone=z;
+  try{
+    const [left,right]=player.x<=n.x?[player,n]:[n,player];
+    const gap=clamp(right.x-left.x,40,56);
+    const cx=f.x+f.w/2,cy=f.y+f.h+36;
+    const fountain=MAPS[z].facilities.find(o=>o.name==='噴水');
+    function routes(who,side){
+      const x=cx+side*gap/2,y=cy;
+      const candidates=[];
+      function add(points){
+        if(!points.length)return;
+        let a=who.x,b=who.y,length=0;
+        const path=[];
+        for(const [u,v] of points){
+          if(a===u&&b===v)continue;
+          if(!clearSegment(a,b,u,v))return;
+          length+=Math.hypot(a-u,b-v);
+          path.push([u,v]);a=u;b=v;
+        }
+        candidates.push({path:path.length?path:[[x,y]],length});
+      }
+      add(safePath(who.x,who.y,x,y));
+      add([[x,who.y],[x,y]]);
+      add([[who.x,y],[x,y]]);
+      // 縦に並んでいたら、先に横へ開いてから高さを揃える。
+      const sx=(left.x+right.x+side*gap)/2,sy=(left.y+right.y)/2;
+      const line=[[sx,who.y],[sx,sy]];
+      add([...line,[x,sy],[x,y]]);
+      add([...line,[sx,y],[x,y]]);
+      // 噴水の裏から来るときも同じ側を回る候補を作る。
+      for(const edge of [fountain.x-24-gap/2,fountain.x+fountain.w+24+gap/2]){
+        const lane=edge+side*gap/2;
+        add([[lane,who.y],[lane,y],[x,y]]);
+        add([...line,[lane,sy],[lane,y],[x,y]]);
+      }
+      return candidates;
+    }
+    // 各区間を等速で進め、片方が先着したらその場で待つ。
+    function score(a,b){
+      const pair=[left,right].map((who,i)=>({x:who.x,y:who.y,path:i?b.path:a.path,index:0}));
+      let deviation=0;
+      while(pair.some(p=>p.index<p.path.length)){
+        let step=8;
+        for(const p of pair){
+          const next=p.path[p.index];
+          if(!next)continue;
+          p.dx=next[0]-p.x;p.dy=next[1]-p.y;
+          p.dist=Math.hypot(p.dx,p.dy);
+          step=Math.min(step,p.dist);
+        }
+        for(const p of pair){
+          if(p.index>=p.path.length)continue;
+          if(step===p.dist)[p.x,p.y]=p.path[p.index++];
+          else {p.x+=step*p.dx/p.dist;p.y+=step*p.dy/p.dist}
+        }
+        const distance=Math.hypot(pair[1].x-pair[0].x,pair[1].y-pair[0].y);
+        if(distance<16||distance>72)return Infinity;
+        deviation=Math.max(deviation,Math.abs(distance-gap));
+      }
+      return Math.max(a.length,b.length)+Math.abs(a.length-b.length)+deviation*4;
+    }
+    const leftRoutes=routes(left,-1),rightRoutes=routes(right,1);
+    let best=null,cost=Infinity;
+    for(const a of leftRoutes)for(const b of rightRoutes){
+      const value=score(a,b);
+      if(value<cost){
+        best=left===player?[a.path,b.path]:[b.path,a.path];
+        cost=value;
+      }
+    }
+    return best;
+  }finally{navZone=previous}
+}
+
+let outing=null;
+function walkingTogether(n){
+  return outing&&(n===player||n===outing.n);
+}
+function showWalk(active){
+  for(const id of ['neighbors','talk','call'])$(id).hidden=active;
+  $('walkInfo').hidden=$('endWalk').hidden=!active;
+}
+function finishWalk(message){
+  if(!outing)return;
+  const {n,previous,until}=outing;
+  outing=null;
+  for(const person of [player,n]){
+    Object.assign(person,{path:[],endpoint:null,targetZone:undefined,nextAction:null,
+      detour:null,walking:false,stall:0,blocked:0,remaining:0,action:'自由行動'});
+  }
+  n.action=previous;
+  n.remaining=Math.max(0,until-elapsed);
+  player.until=0;
+  showWalk(false);
+  bubble(n,'またね！');
+  announce(message||n.name+'と別れました');
+}
+function updateWalk(){
+  if(!outing)return;
+  const {n,f,arrived,deadline}=outing;
+  if(arrived){
+    if(elapsed>=deadline)finishWalk(n.name+'と'+f.name+'で過ごしました');
+    return;
+  }
+  if(elapsed>=deadline||distanceToHero(n)>110){
+    finishWalk('ここで別れて、また今度。');return;
+  }
+  if(player.path.length||n.path.length)return;
+  if(distanceToHero(n)>75){finishWalk('混んでいるね。また今度。');return}
+  outing.arrived=true;
+  n.lastOuting={place:f.name,meeting:relation(player,n).meetings};
+  outing.deadline=elapsed+4;
+  player.action=n.action='交流';
+  face(player,n);face(n,player);
+  $('walkInfo').textContent=f.name+'で'+n.name+'とひと休み';
+  bubble(n,f.name==='噴水'?'涼しいね！':'いい眺めだね');
+}
+function inviteTo(place){
+  if(!conversation.open||!conversationState||$('walkChoices').hidden)return;
+  const state=conversationState,{n}=state;
+  const f=MAPS[area].facilities.find(o=>o.name===place);
+  function decline(line){
+    $('conversationReply').textContent=line;
+    $('walkChoices').hidden=true;
+  }
+  if(n.nextAction||n.path.length||n.queued||n.routeRetry!=null||n.chatUntil>elapsed||
+     !['交流','散策','自由行動','遊び','ひと休み'].includes(n.action))
+    return decline('ごめんね。今は用事があるんだ。また今度ね。');
+  if(n.hunger>=65||n.fatigue>=65||n.stamina<45||elapsed%600>=450)
+    return decline(n.hunger>=65?'先にご飯を食べたいな。またあとでね。':'今日はもう休みたいな。また今度ね。');
+  if(n.social<40&&!state.prior)return decline('もう少し仲良くなってからでもいい？');
+  const paths=pairRoute(n,f);
+  if(!paths)return decline('ここからだと歩きにくいね。少し広い所で誘って。');
+  const duration=Math.max(...paths.map((path,i)=>{
+    let {x,y}=i?n:player,length=0;
+    for(const [u,v] of path){length+=Math.hypot(u-x,v-y);x=u;y=v}
+    return length/(39*WALK);
+  }));
+  if(duration+4>450-elapsed%600||(n.remaining>0&&duration+4>n.remaining))
+    return decline('もうすぐ出かける時間なんだ。また誘ってね。');
+  countConversation(state);
+  endConversation(true);
+  clearMove();
+  outing={n,f,arrived:false,previous:n.action,until:elapsed+n.remaining,
+    deadline:elapsed+duration+6};
+  for(const [i,person] of [player,n].entries()){
+    Object.assign(person,{path:paths[i],endpoint:paths[i].at(-1),targetZone:area,
+      remaining:0,nextAction:null,action:'同行中',detour:null,walking:false,stall:0,blocked:0});
+  }
+  showWalk(true);
+  $('walkInfo').textContent=n.name+'と'+place+'へ';
+  bubble(n,'うん、行こう！');
+}
+$('inviteWalk').onclick=()=>{
+  $('inviteWalk').hidden=true;
+  $('answerChoices').hidden=true;
+  $('walkChoices').hidden=false;
+  $('conversationReply').textContent='どこまで一緒に歩く？';
+};
+$('toFountain').onclick=()=>inviteTo('噴水');
+$('toBench').onclick=()=>inviteTo('ベンチ');
+$('endWalk').onclick=()=>finishWalk();
+
 function startConversation(n){
+  if(outing)return false;
   if(conversation.open)return false;
   if(!n||n.player||n.inside||n.zone!==player.zone||distanceToHero(n)>62){
     bubble(player,'近くに住民がいない');
@@ -1762,6 +1963,8 @@ function startConversation(n){
     if(button.dataset.topic==='work')button.textContent=n.child?'学校の話':'仕事の話';
   }
   $('conversationClose').textContent='やめる';
+  $('inviteWalk').hidden=!townArt||area!==0;
+  $('walkChoices').hidden=true;
   conversation.showModal();
   return true;
 }
@@ -1769,6 +1972,10 @@ function startConversation(n){
 $('conversationTopics').onclick=e=>{
   const button=e.target;
   if(!conversation.open||button.hidden||button.disabled||!button.dataset.topic)return;
+  if(!$('walkChoices').hidden){
+    $('walkChoices').hidden=true;
+    $('inviteWalk').hidden=false;
+  }
   const state=conversationState,{n,prior}=state;
   button.disabled=true;
   for(const item of $('conversationTopics').children)item.classList.toggle('current',item===button);
@@ -1786,12 +1993,12 @@ $('conversationTopics').onclick=e=>{
   $('conversationReply').textContent=reply;
 };
 
-function endConversation(){
+function endConversation(departing=false){
   if(!conversationState)return;
   const {n,poses,spoken}=conversationState;
   conversationState=null;
   Object.assign(player,poses[0]);Object.assign(n,poses[1]);
-  if(spoken){
+  if(spoken&&departing!==true){
     bubble(player,'またね！');bubble(n,'またね！');
     announce(n.name+'と話しました');
   }
