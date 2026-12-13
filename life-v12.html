@@ -100,13 +100,28 @@ p{line-height:1.65}
 #roomExit{background:#275749;color:white}
 #homeRoom button:disabled{opacity:.6}
 #actions #rest.homeTrip{letter-spacing:0;font-size:14px;padding:4px}
+
+#social #caller:not([hidden]){
+  display:flex;flex-direction:column;justify-content:center;align-items:stretch;
+  min-width:0;height:44px;padding:2px 8px;gap:1px;
+  text-align:left;background:#faebc9;border-color:#b28d51;color:#503818;
+  font-size:14px;line-height:1.3
+}
+#caller strong,#caller span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#caller span{font-size:13px;font-weight:500;color:#354736}
+#social #caller:not([hidden]):active{background:#f2d99f}
+@media(max-width:355px){
+  #social #caller:not([hidden]){padding-inline:5px;font-size:13px}
+  #caller span{font-size:12px}
+}
 </style><main id="home">
 <div id="play">
 <header><div><b id="place">中央広場</b><span id="clock">朝1刻</span><span id="marketBadge" hidden></span></div>
 <button id="pause">一時停止</button><button id="speed">速度 ×1</button></header>
 <div id="field"><canvas id="cv" aria-label="地図。地面をタップで移動、近くの住民をタップで会話" width="400" height="580"></canvas></div>
 <section id="social" aria-label="住民との交流">
-<span id="neighbors"></span><button id="call">おーい！</button><button id="talk">話す</button>
+<span id="neighbors"></span>
+<button id="caller" hidden><strong id="callerName"></strong><span id="callerLine"></span></button><button id="call">おーい！</button><button id="talk">話す</button>
 </section>
 <div id="hero"><b id="heroAction"></b><label>スタミナ <progress id="stamina" max="100" value="100"></progress> <span id="staminaText">100</span></label><div id="heroBudget"></div></div>
 <section id="actions" aria-label="主人公の行動"><button id="work">仕事</button><button id="deliver">納品</button><button id="eat">食事</button><button id="train">訓練</button><button id="rest">休息</button><button id="drink">水を飲む</button></section>
@@ -436,7 +451,7 @@ function sprite(n,c=mapContext){let moving=!(n.chatUntil>elapsed&&n.chatMode==='
 function drawPeople(visible){
   const group=visible.filter(n=>n.x>=camX-60&&n.x<=camX+cv.width+60&&n.y>=camY-60&&n.y<=camY+cv.height+80);
   for(const n of group.sort((a,b)=>a.y-b.y))sprite(n);
-  const labels=[],near=nearestResident(group);
+  const labels=[],near=caller||nearestResident(group);
   const priority=n=>n.player?0:n===near?1:n.id===+watch.value?2:3;
   c.font='10px system-ui';c.textAlign='center';
   for(const n of group.sort((a,b)=>priority(a)-priority(b)||a.id-b.id)){
@@ -453,8 +468,9 @@ function drawPeople(visible){
       c.fillStyle=ink;c.fillText(text,x,y+height-4);
       labels.push({x,y,width,height});
     };
-    place(n.name,tagY,w,14,n.player?'#355e88':'#42513c','white');
-    if(speaking)place(n.bubble,top-34,c.measureText(n.bubble).width+12,18,'#fffdf5','#4c5142');
+    place(n.name,tagY,w,14,n.player?'#355e88':n===caller?'#89561e':'#42513c','white');
+    if(n===caller)place(callLine,top-34,c.measureText(callLine).width+12,18,'#fff1cd','#503818');
+    else if(speaking)place(n.bubble,top-34,c.measureText(n.bubble).width+12,18,'#fffdf5','#4c5142');
   }
 }
 // Cache only the current area's paving. Routing and drawing use identical gate positions.
@@ -1443,6 +1459,7 @@ function tapMove(e){navZone=player.zone;let p=canvasPoint(e),x=camX+p.x,y=camY+p
   let w=basin?point(basin):wellsFor(area).find(w=>Math.hypot(w[0]-x,w[1]-y)<30);if(w){player.waterTarget=w;player.nextAction='飲水';player.targetZone=player.zone;player.action='移動：飲水';player.endpoint=w;player.path=safePath(player.x,player.y,...w);if(!player.path.length&&Math.hypot(player.x-w[0],player.y-w[1])<4)arrive(player);return}if(!walkable(x,y)){let candidates=[];for(let radius=8;radius<=112&&!candidates.length;radius+=8)for(let i=0;i<16;i++){let a=x+Math.cos(i*Math.PI/8)*radius,b=y+Math.sin(i*Math.PI/8)*radius;if(walkable(a,b))candidates.push([a,b])}if(!candidates.length)return;[x,y]=candidates.sort((a,b)=>Math.hypot(a[0]-player.x,a[1]-player.y)-Math.hypot(b[0]-player.x,b[1]-player.y))[0]}player.path=safePath(player.x,player.y,x,y);player.walking=!!player.path.length}cv.addEventListener('pointerdown',e=>{if(joy)return;e.preventDefault();let p=canvasPoint(e);joy={id:e.pointerId,x:p.x,y:p.y,dx:0,dy:0,drag:false,run:false,phase:0};cv.setPointerCapture(e.pointerId)});cv.addEventListener('pointermove',e=>{if(!joy||joy.id!==e.pointerId)return;let p=canvasPoint(e);joy.dx=p.x-joy.x;joy.dy=p.y-joy.y;if(Math.hypot(joy.dx,joy.dy)>7&&!joy.drag){joy.drag=true;clearMove()}});function releaseJoy(e,cancel){if(!joy||joy.id!==e.pointerId)return;let tap=!joy.drag&&!cancel;joy=null;if(tap)tapMove(e);else player.walking=false}cv.addEventListener('pointerup',e=>releaseJoy(e,false));cv.addEventListener('pointercancel',e=>releaseJoy(e,true));cv.addEventListener('lostpointercapture',e=>releaseJoy(e,true));function drivePlayer(dt,local){let d=Math.hypot(joy.dx,joy.dy);if(d<7){player.walking=false;return}joy.run=(joy.run?d>38:d>42)&&!player.exhausted&&player.stamina>0;player.sprinting=joy.run;let dx=joy.dx/d,dy=joy.dy/d,k=68*WALK*dt*(joy.run?RUN:Math.min(1,d/25));crossOnFoot(dx,dy,k);if(joy.crossed)return;let oldX=player.x,oldY=player.y;stepAvoid(player,dx,dy,k,local,false);player.blocked=Math.hypot(player.x-oldX,player.y-oldY)<.001?(player.blocked||0)+dt:0;player.walking=Math.hypot(player.x-oldX,player.y-oldY)>.001;if(player.walking)player.phase+=dt/(joy.run?.05:.08);player.dir=Math.abs(dx)>Math.abs(dy)?dx>0?'right':'left':dy>0?'down':'up'}function drawJoy(){if(!joy||!joy.drag)return;let d=Math.hypot(joy.dx,joy.dy),m=Math.min(66,d);c.save();c.globalAlpha=.5;c.fillStyle='#fffdf5';c.strokeStyle='#45513b';c.lineWidth=2;c.beginPath();c.arc(joy.x,joy.y,66,0,Math.PI*2);c.fill();c.stroke();c.beginPath();c.arc(joy.x,joy.y,40,0,Math.PI*2);c.stroke();c.beginPath();c.arc(joy.x+(d?joy.dx/d*m:0),joy.y+(d?joy.dy/d*m:0),15,0,Math.PI*2);c.fillStyle=joy.run?'#b67a3d':'#45513b';c.fill();c.globalAlpha=.9;c.font='bold 12px system-ui';c.textAlign='center';c.fillStyle='#354331';c.fillText(joy.run?'走る':'歩く',joy.x,joy.y-74);c.restore()}$('deliver').onclick=()=>{clearMove();destination(player,WORK+player.job,4,'納品')};$('drink').onclick=()=>{clearMove();player.waterTarget=waterSpot(player);player.nextAction='飲水';player.targetZone=player.zone;player.action='移動：飲水';player.endpoint=player.waterTarget;player.path=safePath(player.x,player.y,...player.waterTarget);if(!player.path.length&&Math.hypot(player.x-player.waterTarget[0],player.y-player.waterTarget[1])<4)arrive(player)};$('pause').onclick=()=>{running=!running;$('pause').textContent=running?'一時停止':'再開'};
 let notice='',noticeUntil=0;
 function announce(message){
+  dismissCall();
   notice=message;noticeUntil=elapsed+3;
   $('neighbors').textContent=message;
 }
@@ -1460,7 +1477,81 @@ function directionTo(n){
   const angle=Math.atan2(n.y-player.y,n.x-player.x);
   return ['→','↘','↓','↙','←','↖','↑','↗'][(Math.round(angle*4/Math.PI)+8)%8];
 }
+function pickCaller(local){
+  let best=null,bestScore=-Infinity;
+  for(const n of local){
+    if(!canCallHero(n))continue;
+    const bond=relation(player,n);
+    const recent=bond&&n.lastAnswer?.meeting===bond.meetings;
+    // 心配していた相手や旧知の相手には、控えめな住民も声をかけやすい。
+    const followUp=recent?(n.lastAnswer.tired?24:8):0;
+    const familiarity=bond?10+Math.min(bond.affinity,40)/2:0;
+    const score=followUp+familiarity+n.social/4+(n.action==='交流'?4:0)-distanceToHero(n)/5;
+    if(score>bestScore||(score===bestScore&&n.id<best.id)){
+      best=n;
+      bestScore=score;
+    }
+  }
+  return best;
+}
+// Invitations never change a resident's itinerary or create a relationship.
+let caller=null,callEnd=0,nextCall=3,callLine='';
+const callAgain=new Map();
+function awayFromDoor(n){
+  return !nearEntrance(n)&&n.x>=105&&n.x<=MW-105;
+}
+function canCallHero(n){
+  if(!townArt||n.player||n.inside||n.queued||n.zone!==player.zone||player.zone!==area||
+     player.inside||room.open||conversation.open||joy?.drag||player.path.length||
+     player.nextAction||player.remaining>0||n.path.length||n.nextAction||
+     n.chatUntil>elapsed||player.chatCooldown>elapsed||n.chatCooldown>elapsed||
+     elapsed<noticeUntil||!awayFromDoor(player)||!awayFromDoor(n))return false;
+  const distance=distanceToHero(n);
+  return distance>=24&&distance<=62&&clearSegment(player.x,player.y,n.x,n.y)&&
+    ['交流','散策','自由行動','遊び','中庭で交流','ひと休み'].includes(n.action);
+}
+function dismissCall(){
+  if(!caller)return;
+  caller=null;
+  $('caller').hidden=true;
+  $('neighbors').hidden=false;
+  $('talk').textContent='話す';
+}
+function invitation(n){
+  const bond=relation(player,n);
+  if(bond&&n.lastAnswer?.meeting===bond.meetings&&n.lastAnswer.tired)return '少しは休めた？';
+  if(bond&&n.lastTalk)return n.social>=65?'また会えたね！':'この前の続き、どう？';
+  const t=elapsed%600;
+  return (t<150?'おはよう':t<450?'こんにちは':'こんばんは')+
+    (n.social>=65?'！　話そうよ！':n.social<40?'…今、いい？':'、少しいい？');
+}
+function updateCaller(local){
+  if(caller&&(elapsed>=callEnd||!canCallHero(caller)))dismissCall();
+  if(!caller&&running&&elapsed>=nextCall&&!document.hidden&&window.scrollY<10){
+    nextCall=elapsed+.4;
+    caller=pickCaller(local.filter(n=>(callAgain.get(n.id)||0)<=elapsed));
+    if(caller){
+      callLine=invitation(caller);
+      callEnd=elapsed+Math.max(8,rate*3);
+      nextCall=elapsed+45;
+      callAgain.set(caller.id,elapsed+180);
+      $('neighbors').hidden=true;
+      $('caller').hidden=false;
+      $('callerName').textContent=caller.name+' '+directionTo(caller);
+      $('callerLine').textContent=callLine;
+      $('talk').textContent='返事';
+    }
+  }
+  return !!caller;
+}
+function answerCaller(){
+  const n=caller;
+  if(!n||elapsed>=callEnd||!canCallHero(n)){dismissCall();return}
+  startConversation(n);
+}
+$('caller').onclick=answerCaller;
 function showNeighbors(local){
+  if(townArt&&updateCaller(local))return;
   if(elapsed<noticeUntil)return;
   const n=nearestResident(local);
   let label='屋外にほかの住民はいません';
@@ -1481,6 +1572,7 @@ function selectResident(n){
   $('followNote').textContent='';
 }
 $('call').onclick=()=>{
+  dismissCall();
   const n=nearestResident(people);
   if(!n){announce('返事がありません');return}
   bubble(n,player.name+'！');selectResident(n);
@@ -1643,6 +1735,7 @@ function startConversation(n){
   if((n.chatCooldown||0)>elapsed||(player.chatCooldown||0)>elapsed){
     bubble(player,'またあとで');announce('またあとで');return false;
   }
+  dismissCall();
   const prior=relation(player,n);
   conversationState={n,prior:prior&&{...prior},spoken:false,
     poses:[player,n].map(o=>({dir:o.dir,walking:o.walking}))};
@@ -1707,6 +1800,16 @@ function endConversation(){
 $('conversationClose').onclick=endConversation;
 conversation.oncancel=e=>{e.preventDefault();endConversation()};
 conversation.onclose=()=>{if(!conversation.open)endConversation()};
-$('talk').onclick=()=>startConversation(nearestResident(people));
+// A call can expire or start between touch-down and release.
+let pressedCaller;
+$('talk').addEventListener('pointerdown',()=>{pressedCaller=caller});
+$('talk').addEventListener('pointercancel',()=>{pressedCaller=undefined});
+$('talk').onclick=e=>{
+  const changed=e.detail&&pressedCaller!==undefined&&pressedCaller!==caller;
+  pressedCaller=undefined;
+  if(changed)return;
+  if(caller)answerCaller();
+  else startConversation(nearestResident(people));
+};
 
 $('size').onchange=e=>sz=+e.target.value;$('gender').onclick=()=>player.g^=1;$('hair').onclick=()=>player.h^=1;$('cloth').onclick=()=>player.b^=1;$('speed').onclick=()=>{rate=rate===8?1:rate*2;$('speed').textContent='速度 ×'+rate};for(let [id,act,z,k] of [['work','仕事',workZones[player.job],4],['train','訓練',trainZones[player.battle],8],['eat','食事',MARKET,4],['rest','休息',player.home,0]])$(id).onclick=()=>{clearMove();destination(player,z,k,act)};Promise.all(Object.entries(assets).map(([k,v])=>new Promise((ok,no)=>{let i=new Image;i.onload=()=>{imgs[k]=i;ok()};i.onerror=no;i.src=v}))).then(()=>requestAnimationFrame(tick)).catch(()=>alert('素材読み込み失敗'));</script>
