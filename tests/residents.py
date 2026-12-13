@@ -24,7 +24,7 @@ with sync_playwright() as pw:
       window.bodyPixels=n=>{
         draw();
         const x=Math.round(n.x-camX),y=Math.round(n.y-camY);
-        if(n.inside||n.zone!==area||x<0||x>=400||y<0||y>=580)return 0;
+        if(n.inside||n.zone!==area||x<0||x>=400||y<0||y>=cv.height)return 0;
         const pixels=()=>c.getImageData(x-15,y-37,30,36).data;
         const before=pixels();
         n.inside=true;draw();const after=pixels();n.inside=false;draw();
@@ -43,6 +43,8 @@ with sync_playwright() as pw:
     assert run("document.body.scrollWidth<=innerWidth && $('neighbors').textContent.length>0")
     before = run("relation(player,guests[0])?.meetings||0")
     page.locator("#talk").tap()
+    page.locator("#conversationTopics [data-topic=greeting]").tap()
+    page.locator("#conversationClose").tap()
     assert run("relation(player,guests[0])?.meetings")==before+1
     assert run("guests[0].bubble && guests[0].until>elapsed && +watch.value===guests[0].id")
     page.locator("#talk").tap()

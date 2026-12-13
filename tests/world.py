@@ -43,5 +43,29 @@ with sync_playwright() as pw:
       sim=elapsed=17999.99;advance(.02);draw();
       return day===1&&year===129;
     }""")
+    # Directed route pairs from each spawn, gate, facility and water stop.
+    paths = run("""()=>{
+      let count=0;
+      for(let i=0;i<MAPS.length;i++){
+        navZone=i;
+        const points=[spawn(i),...links[i].map(j=>gatePoint(i,j)),
+                      ...MAPS[i].facilities.map(point),...wellsFor(i)];
+        for(const [x,y] of points) for(const [a,b] of points){
+          let u=x,v=y;
+          const path=safePath(x,y,a,b);
+          if(!path.length)throw Error('No path in '+MAPS[i].id);
+          for(const [s,t] of path){
+            if((u!==s && v!==t)||!clearSegment(u,v,s,t))
+              throw Error('Invalid segment '+[i,u,v,s,t]);
+            u=s;v=t;
+          }
+          if(u!==a||v!==b)throw Error('Wrong endpoint in '+MAPS[i].id);
+          count++;
+        }
+      }
+      navZone=area;
+      return count;
+    }""")
+    print("Axis-aligned routes",paths)
     browser.close()
     print("PASS")
