@@ -31,6 +31,13 @@ with sync_playwright() as pw:
           running=false;draw();
         }""",seconds)
 
+    def pillow():
+        # Compare the rendered pillow while asleep and awake, outside the walking area.
+        return run("""()=>{
+          const c=$('roomCanvas'),ctx=c.getContext('2d');
+          return [...new Uint32Array(ctx.getImageData(56,72,112,96).data.buffer)];
+        }""")
+
     def walk_home():
         page.tap("#rest")
         assert run("area===0 && !player.inside && player.path.length>0")
@@ -61,7 +68,7 @@ with sync_playwright() as pw:
         room=page.locator("#homeRoom")
         assert room.is_visible()
         assert run("player.inside && player.remaining>0 && player.path.length===0")
-        for sel in ("#roomCanvas","#roomRest","#roomExit"):
+        for sel in ("#roomCanvas","#roomWake","#roomSpeed","#roomTable","#roomExit"):
             b=page.locator(sel).bounding_box()
             assert b and b["width"]>0 and b["height"]>0 and b["x"]>=0 and b["y"]>=0 and b["x"]+b["width"]<=w and b["y"]+b["height"]<=h,(sel,b)
         assert run("""()=>{
@@ -70,9 +77,18 @@ with sync_playwright() as pw:
         }""")
         if output:
             page.screenshot(path=output/f"{w}-room.png")
+        asleep=pillow()
+        for speed in (2,4,8,1,2):
+            page.tap("#roomSpeed")
+            assert run("rate")==speed
+            page.wait_for_function("['speed','roomSpeed'].every(id=>$(id).textContent.includes('×'+rate))")
+        assert run("!running && player.action==='休息'")
         fatigue=run("player.fatigue")
         advance(35)
         assert room.is_visible() and run("player.inside && player.remaining<=0 && player.action!=='休息'")
+        awake=pillow()
+        assert sum(a!=b for a,b in zip(asleep,awake))>100
+        assert page.is_visible("#roomRest")
         assert run("player.fatigue")<fatigue
         page.tap("#roomTable")
         assert run("!running && indoorHero.x===97")
@@ -91,8 +107,22 @@ with sync_playwright() as pw:
         advance(5)
         print(run("[player.inside,player.action,player.fatigue,player.stamina,indoorHero]"))
         assert run("player.inside && player.action==='休息' && player.fatigue<41 && player.stamina>45")
+        page.tap("#roomWake")
+        advance(.1)
+        assert run("player.inside && player.remaining<=0 && player.action==='自宅'")
+        assert pillow()==awake
+        page.tap("#roomRest")
+        advance(1)
+        assert run("player.action==='休息' && player.remaining>0")
+        page.tap("#roomTable")
+        advance(3)
+        assert page.is_visible("#roomLedger") and run("player.inside && player.remaining<=0")
+        page.tap("#roomRest")
+        advance(3)
+        assert run("player.action==='休息' && player.remaining>0")
         page.tap("#roomExit")
         assert not room.is_visible()
+        assert run("rate===2 && player.action!=='休息' && player.remaining<=0")
         assert run("!player.inside && player.zone===player.home && !player.path.length && walkable(player.x,player.y,player.zone)")
         advance(1)
         assert not room.is_visible()
@@ -104,6 +134,55 @@ with sync_playwright() as pw:
         page.touchscreen.tap(*pt)
         advance(2)
         assert room.is_visible() and run("player.inside")
+        # Move only the clock to dusk, then use the ordinary simulation for the night.
+        base=0 if w==320 else 29*600
+        run("base=>{elapsed=sim=base+449.5;draw()}",base)
+        assert not page.is_visible("#roomSleep")
+        advance(.52)
+        assert page.is_visible("#roomSleep")
+        if output:
+            page.screenshot(path=output/f"{w}-dusk.png")
+        page.tap("#roomSleep")
+        advance(3)
+        assert run("player.action==='休息' && !running && player.inside")
+        assert run("sleepUntil")==base+600
+        assert page.is_disabled("#roomSpeed")
+        if output:
+            page.screenshot(path=output/f"{w}-night.png")
+        before=run("elapsed")
+        page.tap("#roomWake")
+        assert run("!sleepUntil && player.inside && player.action==='自宅' && !running && rate===2")
+        assert before==run("elapsed")
+        page.tap("#roomSleep")
+        advance(1)
+        page.tap("#roomTable")
+        advance(3)
+        assert run("!sleepUntil && player.inside && player.action==='自宅'")
+        assert page.is_visible("#roomLedger")
+        page.tap("#roomSleep")
+        advance(3)
+        assert run("sleepUntil")==base+600
+        page.tap("#roomPause")
+        page.wait_for_function("elapsed%600>463 && sleepUntil>0",timeout=30000)
+        page.tap("#roomPause")
+        assert run("!running && sleepUntil && player.action==='休息'")
+        assert run("""async ()=>{
+          const frozen=elapsed;
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+          return elapsed===frozen;
+        }""")
+        changed=run("""()=>{
+          const previous=people.map(n=>[n.zone,n.action,n.x,n.y].join());
+          running=true;
+          for(let i=0;sleepUntil&&i<7500;i++)advance(Math.min(.02,sleepUntil-elapsed));
+          running=false;draw();
+          return people.filter((n,i)=>i&&previous[i]!==[n.zone,n.action,n.x,n.y].join()).length;
+        }""")
+        assert changed>0
+        assert run("[elapsed,sim,day,year]")==[base+600,base+600,2 if not base else 1,128 if not base else 129]
+        assert run("!sleepUntil && player.inside && player.action==='自宅' && rate===2")
+        assert room.is_visible() and not page.is_visible("#roomSleep")
+        print(w,"Morning",run("[day,year]"),"NPC changes",changed)
         page.tap("#roomExit")
         page.tap("#work")
         assert run("!player.inside && player.path.length>0 && player.nextAction==='仕事'")
