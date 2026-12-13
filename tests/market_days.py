@@ -1,13 +1,21 @@
 """Observe five full days with the normal 20 ms simulation step, without rendering."""
+import argparse
 from pathlib import Path
 from shutil import which
 from playwright.sync_api import sync_playwright
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--trial", action="store_true", help="Run the opt-in household demand trial")
+trial = parser.parse_args().trial
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=which("chromium"))
     page = browser.new_page()
-    page.evaluate("window.requestAnimationFrame = () => 0")
-    page.set_content((Path(__file__).resolve().parents[1] / "life-v12.html").read_text())
+    page.add_init_script("window.requestAnimationFrame = () => 0")
+    html = (Path(__file__).resolve().parents[1] / "life-v12.html").read_text()
+    page.route("**/*", lambda route: route.fulfill(content_type="text/html", body=html))
+    page.goto("https://game.test/life-v12.html" + ("?market=trial" if trial else ""))
+    assert page.evaluate("marketTrial") == trial
     page.evaluate("""()=>{
         window.traffic = () => ({
             square: new Set(), school: new Set(), market: new Set(), visible: 0
@@ -15,6 +23,10 @@ with sync_playwright() as pw:
         window.snapshot = () => ({
             day, population: people.length, ...market,
             total: people.reduce((sum,n)=>sum+n.money,market.fund),
+            meals: homes.reduce((sum,h)=>sum+h.meals,0),
+            supplies: homes.reduce((sum,h)=>sum+(h.supplies||0),0),
+            spent: homes.reduce((sum,h)=>sum+h.cashOut,0),
+            poorest: Math.min(...people.map(n=>n.money)),
             points: people.reduce((sum,n)=>sum+n.workPoints,0)
         });
     }""")
@@ -46,7 +58,12 @@ with sync_playwright() as pw:
         assert state["day"] == start["day"] + days
         assert state["population"] == 240 and state["total"] == start["total"]
         assert state["points"] == sum(state["delivered"])
+        assert state["poorest"] >= 0
+        if trial:
+            assert state["fund"] >= 0
         for i, quantity in enumerate(state["stock"]):
             assert quantity >= 0
             assert quantity == start["stock"][i]+state["delivered"][i]-state["sold"][i]
+    if trial:
+        assert min(state["sold"]) > 0 and state["supplies"] > 0
     browser.close()
