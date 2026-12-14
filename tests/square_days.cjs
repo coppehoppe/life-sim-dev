@@ -22,7 +22,7 @@ if(variant!=='current'){
   script=script.replace('linger?12:3','linger?'+lengths[variant]+':3');
 }
 const results=new Function('document','Option','ResizeObserver','location','window',script+`
-const days=Array.from({length:3},()=>({work:new Set(),school:new Set(),maxOutside:0,calls:0,offers:0,met:0,missed:0,repeat:0,chatAgain:0}));
+const days=Array.from({length:3},()=>({work:new Set(),school:new Set(),maxOutside:0,calls:0,offers:0,bench:0,fountain:0,met:0,missed:0,repeat:0,chatAgain:0}));
 let d;
 const originalEnd=endMeeting,originalChat=chatPair;
 endMeeting=ok=>{
@@ -43,7 +43,12 @@ for(let i=0;i<90000;i++){
   const local=people.filter(n=>n.zone===0&&!n.inside);
   const prev=caller;
   updateCaller(local);
-  if(caller&&caller!==prev){d.calls++;if(offeredPlace)d.offers++}
+  if(caller&&caller!==prev){
+    d.calls++;
+    if(offeredPlace)d.offers++;
+    if(offeredPlace==='ベンチ')d.bench++;
+    if(offeredPlace==='噴水')d.fountain++;
+  }
   if(i%50!==0)continue;
   d.maxOutside=Math.max(d.maxOutside,local.length);
   for(const n of people){
@@ -58,6 +63,7 @@ if(variant==='current'){
   // A stationary hero can hear a resident on each day, including after the opening.
   assert(results.every(d=>d.calls>0));
   assert(results.some(d=>d.calls&&d.offers));
+  assert(results.some(d=>d.bench>0)&&results.some(d=>d.fountain>0));
   assert(results.every(d=>d.work>=160&&d.school===60&&d.missed===0));
   assert(results.some(d=>d.repeat>0));
   assert(results.slice(1).every(d=>d.met>=2));

@@ -607,7 +607,11 @@ function drawPeople(visible){
     }
     const place=(text,y,width,height,fill,ink)=>{
       let outward=0;
-      if(isMeeting(n)&&meeting.phase==='talk'){
+      // 斜め上から声をかけられた場合など、相手の顔にかかる分だけ反対側へ寄せる。
+      if(n.player&&caller&&y<caller.y&&y+height>caller.y-sz*(caller.child?.72:1)){
+        const dx=n.x-caller.x;
+        outward=(Math.sign(dx)||-1)*Math.max(0,width/2+16-Math.abs(dx));
+      }else if(isMeeting(n)&&meeting.phase==='talk'){
         outward=n.x<meeting.f.x+meeting.f.w/2?-18:18;
       }else if(townArt&&n.chatUntil>elapsed&&n.chatPartner&&relation(n,n.chatPartner)?.lastMeeting){
         const dx=n.x-n.chatPartner.x;
@@ -1664,6 +1668,10 @@ function pickCaller(local){
 }
 // Invitations never change a resident's itinerary or create a relationship.
 let offeredPlace='',offerDuration=0;
+function afternoonBench(n){
+  const time=elapsed%600;
+  return n.zone===0&&n.social>=65&&!n.lastOuting&&time>=300&&time<450;
+}
 function suggestedPlace(n){
   if(!n||n.zone!==player.zone||(n.zone!==0&&n.zone!==MARKET))return '';
   const bond=relation(player,n);
@@ -1672,6 +1680,7 @@ function suggestedPlace(n){
   if(n.social<40&&!bond)return '';
   if(n.hunger>=55)return '食堂';
   if(n.zone===MARKET)return '';
+  if(afternoonBench(n))return 'ベンチ';
   const previous=n.lastOuting?.place;
   if(previous==='噴水')return 'ベンチ';
   if(previous==='ベンチ')return '噴水';
@@ -1679,9 +1688,14 @@ function suggestedPlace(n){
 }
 
 function currentOffer(n){
-  const place=suggestedPlace(n);
+  let place=suggestedPlace(n);
   if(!place)return '';
-  const plan=planOuting(n,place,relation(player,n));
+  const bond=relation(player,n);
+  let plan=planOuting(n,place,bond);
+  if(plan.reason&&place==='ベンチ'&&afternoonBench(n)){
+    place='噴水';
+    plan=planOuting(n,place,bond);
+  }
   if(plan.reason)return '';
   offerDuration=plan.duration+(plan.meal?12:4);
   return place;
@@ -1690,6 +1704,7 @@ function offerWords(n,place){
   const hello=elapsed%600<150?'おはよう':'こんにちは';
   const prefix=hello+(relation(player,n)?'、'+player.name:'')+(n.social>=65?'！　':'。');
   if(place==='食堂')return prefix+'おなかがすいたな。食堂で一緒に食べない？（各'+market.prices[0]+'）';
+  if(place==='ベンチ'&&afternoonBench(n))return prefix+'日暮れ前にベンチで休まない？';
   if(place==='ベンチ')return prefix+'よかったら、ベンチまで一緒に歩かない？';
   return prefix+(n.social>=65?'噴水まで行こうよ！':'噴水まで一緒に歩かない？');
 }
