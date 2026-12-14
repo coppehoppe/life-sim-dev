@@ -145,6 +145,21 @@ p{line-height:1.65}
 #mealBill{font-size:13px;padding:8px;background:#f3e8cd;border-radius:8px}
 #mealRoom footer{margin-top:10px}
 #leaveMeal{background:#214d40;color:white}
+#offerChoices:not([hidden]){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:6px;margin:0 0 10px;grid-column:1/-1
+}
+#conversation #offerChoices button{min-height:44px;font-weight:700}
+#conversation #acceptOffer{background:#dbeedb;color:#1d4938;border-color:#558163}
+#conversation #declineOffer{background:#fff4df;color:#65472d;border-color:#b69b74}
+#conversation #acceptOffer:active{background:#c4e3c5}
+#conversation #declineOffer:active{background:#f5ddb3}
+#conversation:has(#offerChoices:not([hidden])) #conversationReply{text-wrap:pretty}
+@media(max-height:620px){
+  #conversation:has(#offerChoices:not([hidden])) #conversationReply{
+    margin:5px 0 8px;font-size:15px;line-height:1.42;min-height:2.84em
+  }
+}
 </style><main id="home">
 <div id="play">
 <header><div><b id="place">中央広場</b><span id="clock">朝1刻</span><span id="marketBadge" hidden></span></div>
@@ -197,6 +212,10 @@ p{line-height:1.65}
     <span id="conversationRelation"></span>
   </div>
   <p id="conversationReply" aria-live="polite"></p>
+  <div id="offerChoices" role="group" aria-label="誘いへの返事" hidden>
+    <button id="acceptOffer">一緒に行く</button>
+    <button id="declineOffer">今回はやめる</button>
+  </div>
   <div id="answerChoices" role="group" aria-label="返事を選ぶ" hidden>
     <button id="answerWell">元気だよ</button>
     <button id="answerTired">ちょっと疲れた</button>
@@ -1539,6 +1558,36 @@ function pickCaller(local){
   return best;
 }
 // Invitations never change a resident's itinerary or create a relationship.
+let offeredPlace='',offerDuration=0;
+function suggestedPlace(n){
+  if(!n||n.zone!==player.zone||(n.zone!==0&&n.zone!==MARKET))return '';
+  const bond=relation(player,n);
+  // 直前に疲れを打ち明けていたら、行き先を提案せずに体調を尋ねる。
+  if(bond&&n.lastAnswer?.tired&&n.lastAnswer.meeting===bond.meetings)return '';
+  if(n.social<40&&!bond)return '';
+  if(n.hunger>=55)return '食堂';
+  if(n.zone===MARKET)return '';
+  const previous=n.lastOuting?.place;
+  if(previous==='噴水')return 'ベンチ';
+  if(previous==='ベンチ')return '噴水';
+  return n.social<40||(bond&&n.social<65)?'ベンチ':'噴水';
+}
+
+function currentOffer(n){
+  const place=suggestedPlace(n);
+  if(!place)return '';
+  const plan=planOuting(n,place,relation(player,n));
+  if(plan.reason)return '';
+  offerDuration=plan.duration+(plan.meal?12:4);
+  return place;
+}
+function offerWords(n,place){
+  const hello=elapsed%600<150?'おはよう':'こんにちは';
+  const prefix=hello+(relation(player,n)?'、'+player.name:'')+(n.social>=65?'！　':'。');
+  if(place==='食堂')return prefix+'おなかがすいたな。食堂で一緒に食べない？（各'+market.prices[0]+'）';
+  if(place==='ベンチ')return prefix+'よかったら、ベンチまで一緒に歩かない？';
+  return prefix+(n.social>=65?'噴水まで行こうよ！':'噴水まで一緒に歩かない？');
+}
 let caller=null,callEnd=0,nextCall=3,callLine='';
 const callAgain=new Map();
 function awayFromDoor(n){
@@ -1557,6 +1606,7 @@ function canCallHero(n){
 function dismissCall(){
   if(!caller)return;
   caller=null;
+  offeredPlace='';
   $('caller').hidden=true;
   $('neighbors').hidden=false;
   $('talk').textContent='話す';
@@ -1571,11 +1621,18 @@ function invitation(n){
 }
 function updateCaller(local){
   if(caller&&(elapsed>=callEnd||!canCallHero(caller)))dismissCall();
+  if(caller&&offeredPlace){
+    // The clock keeps running until a reply. Withdraw a trip that no longer fits.
+    const t=elapsed%600;
+    if(t+offerDuration>450||caller.fatigue>=65||caller.stamina<45||
+       (offeredPlace!=='食堂'&&caller.remaining>0&&caller.remaining<offerDuration))dismissCall();
+  }
   if(!caller&&running&&elapsed>=nextCall&&!document.hidden&&window.scrollY<10){
     nextCall=elapsed+.4;
     caller=pickCaller(local.filter(n=>(callAgain.get(n.id)||0)<=elapsed));
     if(caller){
-      callLine=invitation(caller);
+      offeredPlace=currentOffer(caller);
+      callLine=offeredPlace?offeredPlace==='食堂'?'一緒に食べない？':offeredPlace+'まで歩かない？':invitation(caller);
       callEnd=elapsed+Math.max(8,rate*3);
       nextCall=elapsed+45;
       callAgain.set(caller.id,elapsed+180);
@@ -2073,21 +2130,16 @@ function updateWalk(dt){
   $('walkInfo').textContent=f.name+'で'+n.name+'とひと休み';
   bubble(n,f.name==='噴水'?'涼しいね！':'いい眺めだね');
 }
-function inviteTo(place){
-  if(!conversation.open||!conversationState||$('walkChoices').hidden)return;
-  const state=conversationState,{n}=state;
+function planOuting(n,place,prior){
   const meal=place==='食堂';
   const f=MAPS[meal?MARKET:area].facilities.find(o=>o.name===place);
-  function decline(line){
-    $('conversationReply').textContent=line;
-    $('walkChoices').hidden=true;
-  }
+  const decline=reason=>({reason});
   if(n.nextAction||n.path.length||n.queued||n.routeRetry!=null||n.chatUntil>elapsed||
      !['交流','散策','自由行動','遊び','ひと休み'].includes(n.action))
     return decline('ごめんね。今は用事があるんだ。また今度ね。');
   if((!meal&&n.hunger>=65)||n.fatigue>=65||n.stamina<45||elapsed%600>=450)
     return decline(!meal&&n.hunger>=65?'先にご飯を食べたいな。またあとでね。':'今日はもう休みたいな。また今度ね。');
-  if(n.social<40&&!state.prior)return decline('もう少し仲良くなってからでもいい？');
+  if(n.social<40&&!prior)return decline('もう少し仲良くなってからでもいい？');
   const route=meal?mealRoute(n):null;
   const paths=meal?route?.paths:pairRoute(n,f);
   if(!paths)return decline('ここからだと歩きにくいね。少し広い所で誘って。');
@@ -2095,6 +2147,26 @@ function inviteTo(place){
     (route?.marketPaths?legSeconds(route.marketPaths,route.entries):0);
   if(duration+(meal?12:4)>450-elapsed%600||(!meal&&n.remaining>0&&duration+4>n.remaining))
     return decline('もうすぐ出かける時間なんだ。また誘ってね。');
+  return {meal,f,paths,route,duration};
+}
+function hideOffer(){
+  $('offerChoices').hidden=true;
+  if(conversationState?.offer&&area===MARKET)$('inviteWalk').hidden=false;
+  if(conversationState)conversationState.offer='';
+  $('inviteWalk').textContent=area===MARKET?'食事に誘う':'一緒に歩こう';
+}
+function inviteTo(place,fromResident=false){
+  const state=conversationState;
+  if(!conversation.open||!state)return;
+  if(fromResident?(!place||state.offer!==place||$('offerChoices').hidden):$('walkChoices').hidden)return;
+  const {n}=state;
+  const {meal,f,paths,route,duration,reason}=planOuting(n,place,state.prior);
+  if(reason){
+    hideOffer();
+    $('conversationReply').textContent=reason;
+    $('walkChoices').hidden=true;
+    return;
+  }
   countConversation(state);
   endConversation(true);
   clearMove();
@@ -2103,9 +2175,18 @@ function inviteTo(place){
   followLeg(paths);
   showWalk(true);
   $('walkInfo').textContent=n.name+'と'+(route?.entries?'市場の食堂':place)+'へ';
-  bubble(n,'うん、行こう！');
+  bubble(n,fromResident?'じゃあ、行こう！':'うん、行こう！');
 }
+$('acceptOffer').onclick=()=>inviteTo(conversationState?.offer,true);
+$('declineOffer').onclick=()=>{
+  if(!conversation.open||!conversationState?.offer)return;
+  const {n}=conversationState;
+  endConversation();
+  bubble(n,n.social>=65?'また誘うね！':'うん、またね。');
+  announce(n.name+'の誘いを見送りました');
+};
 $('inviteWalk').onclick=()=>{
+  hideOffer();
   $('inviteWalk').hidden=true;
   $('answerChoices').hidden=true;
   $('walkChoices').hidden=false;
@@ -2127,9 +2208,10 @@ function startConversation(n){
   if((n.chatCooldown||0)>elapsed||(player.chatCooldown||0)>elapsed){
     bubble(player,'またあとで');announce('またあとで');return false;
   }
+  const offer=caller===n&&offeredPlace&&!planOuting(n,offeredPlace,relation(player,n)).reason?offeredPlace:'';
   dismissCall();
   const prior=relation(player,n);
-  conversationState={n,prior:prior&&{...prior},spoken:false,
+  conversationState={n,offer,prior:prior&&{...prior},spoken:false,
     poses:[player,n].map(o=>({dir:o.dir,walking:o.walking}))};
   player.walking=n.walking=false;
   face(player,n);face(n,player);
@@ -2145,10 +2227,11 @@ function startConversation(n){
   $('recallTalk').hidden=!conversationState.recall;
   $('conversationTopics').classList.toggle('reunion',!!conversationState.recall);
   const followUp=townArt&&n.lastAnswer&&n.lastAnswer.meeting===prior?.meetings;
-  $('answerChoices').hidden=!followUp;
+  $('offerChoices').hidden=!offer;
+  $('answerChoices').hidden=!!offer||!followUp;
   $('answerWell').textContent=followUp&&n.lastAnswer.tired?'もう元気だよ':'元気だよ';
   $('answerTired').textContent=followUp&&n.lastAnswer.tired?'まだ疲れてる':'ちょっと疲れた';
-  $('conversationReply').textContent=townArt?openingWords(n,prior):n.social>=65?'やあ！　何の話をしようか？':n.social<40?'…うん、どうしたの？':'少し話そうか。';
+  $('conversationReply').textContent=offer?offerWords(n,offer):townArt?openingWords(n,prior):n.social>=65?'やあ！　何の話をしようか？':n.social<40?'…うん、どうしたの？':'少し話そうか。';
   for(const button of $('conversationTopics').children){
     button.disabled=false;button.classList.remove('current');
     if(button.dataset.topic==='work')button.textContent=n.child?'学校の話':'仕事の話';
@@ -2156,7 +2239,8 @@ function startConversation(n){
   $('conversationClose').textContent='やめる';
   $('inviteWalk').hidden=!townArt||(area!==0&&area!==MARKET);
   $('toBench').hidden=$('toFountain').hidden=area!==0;
-  $('inviteWalk').textContent=area===MARKET?'食事に誘う':'一緒に歩こう';
+  $('inviteWalk').textContent=offer?'別の提案':area===MARKET?'食事に誘う':'一緒に歩こう';
+  if(offer&&area===MARKET)$('inviteWalk').hidden=true;
   $('toMeal').textContent='食堂で一緒に食事（各'+market.prices[0]+'）';
   $('walkChoices').hidden=true;
   conversation.showModal();
@@ -2166,6 +2250,7 @@ function startConversation(n){
 $('conversationTopics').onclick=e=>{
   const button=e.target;
   if(!conversation.open||button.hidden||button.disabled||!button.dataset.topic)return;
+  hideOffer();
   if(!$('walkChoices').hidden){
     $('walkChoices').hidden=true;
     $('inviteWalk').hidden=false;
