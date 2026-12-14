@@ -58,7 +58,10 @@ p{line-height:1.65}
 #conversationRelation{font-size:13px}
 #conversationReply{font-size:16px;line-height:1.5;min-height:3em;margin:8px 0 12px}
 #conversationTopics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-#conversationTopics.reunion,#answerChoices:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#conversationTopics:is(.reunion,.family),#answerChoices:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#conversationTopics.family.reunion{grid-template-columns:repeat(6,minmax(0,1fr))}
+#conversationTopics.family.reunion button{grid-column:span 2}
+#conversationTopics.family.reunion :is(#familyTalk,#recallTalk){grid-column:span 3}
 #answerChoices{margin-bottom:8px}
 #conversation #answerChoices button{background:#e0efdf;border-color:#78977d}
 #conversation button{padding:6px 2px;min-height:44px;font-size:15px;border-radius:10px;
@@ -242,6 +245,7 @@ p{line-height:1.65}
     <button data-topic="greeting">あいさつ</button>
     <button data-topic="day">今どう？</button>
     <button data-topic="work">仕事の話</button>
+    <button id="familyTalk" data-topic="family" hidden>家族の話</button>
     <button id="recallTalk" data-topic="recall" hidden>この前の話</button>
   </div>
   <button id="inviteWalk" hidden>一緒に歩こう</button>
@@ -1804,6 +1808,47 @@ $('call').onclick=()=>{
 const conversation=$('conversation');
 let conversationState=null;
 
+function familyStory(n){
+  const family=people.filter(o=>o!==n&&(
+    n.parentIds.includes(o.id)||o.parentIds.includes(n.id)||
+    (n.spouseId===o.id&&o.spouseId===n.id)
+  ));
+  if(!family.length)return null;
+  const relative=family.find(o=>o.id!==n.lastFamilyId)||family[0];
+  const {id,name,g,job,action}=relative;
+  if(relative.parentIds.includes(n.id)){
+    const start='うちの子の'+name+'、';
+    if(relative.schoolDay===Math.floor(elapsed/600)){
+      const activity=relative.zone===SCHOOL&&schoolActivities[action];
+      if(activity){
+        const scene={
+          '学校':'校舎で授業中だよ。今日は何を習うのかな。',
+          '実習':'実習棟で実習中だよ。どんな話が聞けるか楽しみだな。',
+          '菜園の手入れ':'実習菜園の手入れをしてるよ。芽は出たかな。',
+          '遊び':'校庭で遊んでるよ。元気いっぱいだね。',
+          '中庭で交流':'中庭でおしゃべりしてるよ。',
+          'ひと休み':'学校のベンチでひと休みしてるよ。'
+        };
+        return {id,text:start+scene[action]};
+      }
+      return {id,text:start+'今日は学校に行ったよ。あとで話を聞いてみようかな。'};
+    }
+    if(relative.targetZone===SCHOOL&&relative.zone!==SCHOOL)
+      return {id,text:start+'今、学校に向かってるよ。'};
+    return {id,text:start+'今'+relative.age+'歳なんだ。大きくなるのは早いね。'};
+  }
+  const role=n.parentIds.includes(id)?(g?'母':'父'):(g?'妻':'夫');
+  const start=role+'の'+name+'は、';
+  if(action==='仕事')return {id,text:start+'今、'+zones[relative.zone]+'で仕事中だよ。'+
+    (n.child?'帰ってきたら、今日の話をしたいな。':'帰ったらお疲れさまって言いたいな。')};
+  if(action==='訓練')return {id,text:start+'今、'+zones[relative.zone]+'で訓練してるよ。'};
+  if(action==='休息'&&relative.zone===relative.home)
+    return {id,text:start+'今、家で休んでるよ。'};
+  if(relative.workPoints>0)
+    return {id,text:start+productNames[job]+'をこれまでに'+relative.workPoints+'個納めたんだ。'};
+  return {id,text:start+jobs[job]+'ギルドで働いてるよ。'};
+}
+
 function conversationReply(n,topic,prior){
   if(topic==='greeting'){
     const hour=elapsed%600;
@@ -2496,6 +2541,9 @@ function startConversation(n){
   }
   $('conversationName').textContent=n.name;
   $('conversationRelation').textContent=prior?relationLabel(player,n,prior):'初対面';
+  conversationState.family=townArt?familyStory(n):null;
+  $('familyTalk').hidden=!conversationState.family;
+  $('conversationTopics').classList.toggle('family',!!conversationState.family);
   conversationState.recall=townArt?recallTalk(n):'';
   $('recallTalk').hidden=!conversationState.recall;
   $('conversationTopics').classList.toggle('reunion',!!conversationState.recall);
@@ -2533,7 +2581,13 @@ $('conversationTopics').onclick=e=>{
   for(const item of $('conversationTopics').children)item.classList.toggle('current',item===button);
   countConversation(state);
   const topic=button.dataset.topic;
-  let reply=topic==='recall'?state.recall:conversationReply(n,topic,prior);
+  let reply;
+  if(topic==='family'){
+    reply=state.family.text;
+    n.lastFamilyId=state.family.id;
+  }else{
+    reply=topic==='recall'?state.recall:conversationReply(n,topic,prior);
+  }
   if(townArt){
     rememberTalk(n,topic);
     $('answerChoices').hidden=topic!=='day'||!!state.answered;
