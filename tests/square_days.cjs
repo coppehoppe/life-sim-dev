@@ -55,7 +55,8 @@ return days.map(d=>({...d,work:d.work.size,school:d.school.size}));
 `)(document,class {},class {observe(){}},{search:'?art=town'},{scrollY:0});
 console.log(variant,JSON.stringify(results));
 if(variant==='current'){
-  // A stationary hero at the starting point only received the opening offer in the baseline.
+  // A stationary hero can hear a resident on each day, including after the opening.
+  assert(results.every(d=>d.calls>0));
   assert(results.some(d=>d.calls&&d.offers));
   assert(results.every(d=>d.work>=160&&d.school===60&&d.missed===0));
   assert(results.some(d=>d.repeat>0));

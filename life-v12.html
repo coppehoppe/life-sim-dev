@@ -497,7 +497,13 @@ morningSpots.forEach(([x,y,dir,action,remaining],job)=>{
   if(resident&&walkable(x,y,player.zone))
     Object.assign(resident,{zone:player.zone,x,y,dir,action,remaining,inside:false});
 });
-$('housing').textContent='入居 '+homes.filter(h=>h.members.length).length+'軒／空き家 '+homes.filter(h=>!h.members.length).length+'軒';const watch=$('watch');watch.innerHTML=people.map((n,i)=>`<option value="${i}">${n.player?'主人公：':''}${n.name}</option>`).join('');function bubble(n,v){n.bubble=v;n.until=elapsed+4}function bfs(a,b,n){let dist=nodes.map(()=>Infinity),prev=nodes.map(()=>-1),seen=new Set;dist[a]=0;let local=people.filter(o=>o!==n&&o.zone===n.zone&&!o.inside);while(seen.size<nodes.length){let v=-1;for(let i=0;i<nodes.length;i++)if(!seen.has(i)&&(v<0||dist[i]<dist[v]))v=i;if(v<0||v===b||!Number.isFinite(dist[v]))break;seen.add(v);for(let w of edges[v]){let [x,y]=nodes[v],[u,t]=nodes[w],dx=u-x,dy=t-y,len=dx*dx+dy*dy;let count=local.filter(o=>{let f=clamp(((o.x-x)*dx+(o.y-y)*dy)/len,0,1);return Math.hypot(o.x-x-f*dx,o.y-y-f*dy)<65}).length;let cost=Math.sqrt(len)+count*48;if(dist[v]+cost<dist[w]){dist[w]=dist[v]+cost;prev[w]=v}}}let p=[];for(let v=b;v!==-1;v=prev[v])p.unshift(v);return p}function lanePath(p,n){let out=[],lane=25+(people.indexOf(n)%2)*20;if(p.length===1)return [slot(n,p[0])];for(let i=0;i<p.length-1;i++){let [x,y]=nodes[p[i]],[a,b]=nodes[p[i+1]],d=Math.hypot(a-x,b-y),ox=-(b-y)/d*lane,oy=(a-x)/d*lane;out.push([x+ox,y+oy],[a+ox,b+oy])}return out}const traffic=new Map;function lockFor(n){if(!n.endpoint)return null;let key=n.zone+':'+n.endpoint.join(',');if(!traffic.has(key))traffic.set(key,{owner:null,queue:[]});return traffic.get(key)}function releaseLock(n){if(n.lock){if(n.lock.owner===n)n.lock.owner=null;n.lock.queue=n.lock.queue.filter(o=>o!==n);n.lock=null}}function requestLock(n){let l=lockFor(n);if(!l)return true;if(!l.queue.includes(n))l.queue.push(n);if(!l.owner&&l.queue[0]===n){l.owner=n;l.queue.shift()}if(l.owner===n){n.lock=l;return true}return false}function queueSpot(n){let l=lockFor(n),i=l.queue.indexOf(n),[x,y]=n.endpoint;let sign=y>MH/2?-1:1;return [clamp(x+((i%5)-2)*25,20,MW-20),clamp(y+sign*(65+Math.floor(i/5)*25),20,MH-20)]}function socialSpot(n,k){let [x,y]=nodes[k],i=people.indexOf(n),sx=i%2?1:-1,sy=Math.floor(i/2)%2?1:-1;let a=x+sx*(90+(i%3)*14),b=y+sy*(90+(Math.floor(i/3)%3)*14);return walkable(a,b)?[a,b]:slot(n,k)} function route(n,k){navZone=n.zone;releaseLock(n);n.inside=false;n.path=[];n.walking=true;n.blocked=0;n.stall=0;n.detour=null;n.endpoint=null;let p=bfs(nearest(n.x,n.y),k,n).map(i=>{let [x,y]=nodes[i],id=people.indexOf(n);return [x+(id%5-2)*6,y+(Math.floor(id/5)%5-2)*6]});if(n.targetZone!==undefined&&n.zone!==n.targetZone){n.endpoint=portal(n);p.push(n.endpoint)}else if(n.player&&n.zone===MARKET&&n.nextAction==='移動'&&k===1){
+$('housing').textContent='入居 '+homes.filter(h=>h.members.length).length+'軒／空き家 '+homes.filter(h=>!h.members.length).length+'軒';const watch=$('watch');watch.innerHTML=people.map((n,i)=>`<option value="${i}">${n.player?'主人公：':''}${n.name}</option>`).join('');function bubble(n,v){n.bubble=v;n.until=elapsed+4}function bfs(a,b,n){let dist=nodes.map(()=>Infinity),prev=nodes.map(()=>-1),seen=new Set;dist[a]=0;let local=people.filter(o=>o!==n&&o.zone===n.zone&&!o.inside);while(seen.size<nodes.length){let v=-1;for(let i=0;i<nodes.length;i++)if(!seen.has(i)&&(v<0||dist[i]<dist[v]))v=i;if(v<0||v===b||!Number.isFinite(dist[v]))break;seen.add(v);for(let w of edges[v]){let [x,y]=nodes[v],[u,t]=nodes[w],dx=u-x,dy=t-y,len=dx*dx+dy*dy;let count=local.filter(o=>{let f=clamp(((o.x-x)*dx+(o.y-y)*dy)/len,0,1);return Math.hypot(o.x-x-f*dx,o.y-y-f*dy)<65}).length;let cost=Math.sqrt(len)+count*48;if(dist[v]+cost<dist[w]){dist[w]=dist[v]+cost;prev[w]=v}}}let p=[];for(let v=b;v!==-1;v=prev[v])p.unshift(v);return p}function lanePath(p,n){let out=[],lane=25+(people.indexOf(n)%2)*20;if(p.length===1)return [slot(n,p[0])];for(let i=0;i<p.length-1;i++){let [x,y]=nodes[p[i]],[a,b]=nodes[p[i+1]],d=Math.hypot(a-x,b-y),ox=-(b-y)/d*lane,oy=(a-x)/d*lane;out.push([x+ox,y+oy],[a+ox,b+oy])}return out}const traffic=new Map;function lockFor(n){if(!n.endpoint)return null;let key=n.zone+':'+n.endpoint.join(',');if(!traffic.has(key))traffic.set(key,{owner:null,queue:[]});return traffic.get(key)}function releaseLock(n){if(n.lock){if(n.lock.owner===n)n.lock.owner=null;n.lock.queue=n.lock.queue.filter(o=>o!==n);n.lock=null}}function requestLock(n){let l=lockFor(n);if(!l)return true;if(!l.queue.includes(n))l.queue.push(n);if(!l.owner&&l.queue[0]===n){l.owner=n;l.queue.shift()}if(l.owner===n){n.lock=l;return true}return false}function queueSpot(n){let l=lockFor(n),i=l.queue.indexOf(n),[x,y]=n.endpoint;let sign=y>MH/2?-1:1;return [clamp(x+((i%5)-2)*25,20,MW-20),clamp(y+sign*(65+Math.floor(i/5)*25),20,MH-20)]}function socialSpot(n,k){
+  const [x,y]=nodes[k];
+  if(townArt&&n.zone===0&&k===4&&n.social>=75&&elapsed%600>=150&&elapsed%600<420){
+    const u=x+(n.id%2?48:-48),v=y+(n.id%4<2?-30:30);
+    if(walkable(u,v,n.zone))return [u,v];
+  }
+  let i=people.indexOf(n),sx=i%2?1:-1,sy=Math.floor(i/2)%2?1:-1;let a=x+sx*(90+(i%3)*14),b=y+sy*(90+(Math.floor(i/3)%3)*14);return walkable(a,b)?[a,b]:slot(n,k)} function route(n,k){navZone=n.zone;releaseLock(n);n.inside=false;n.path=[];n.walking=true;n.blocked=0;n.stall=0;n.detour=null;n.endpoint=null;let p=bfs(nearest(n.x,n.y),k,n).map(i=>{let [x,y]=nodes[i],id=people.indexOf(n);return [x+(id%5-2)*6,y+(Math.floor(id/5)%5-2)*6]});if(n.targetZone!==undefined&&n.zone!==n.targetZone){n.endpoint=portal(n);p.push(n.endpoint)}else if(n.player&&n.zone===MARKET&&n.nextAction==='移動'&&k===1){
     n.endpoint=[333,285];
   }else if(indoorAct(n.nextAction)||['遊び','納品'].includes(n.nextAction)||(n.zone===SCHOOL&&schoolActivities[n.nextAction])){n.endpoint=door(n);p.push(n.endpoint)}else if(n.nextAction==='飲水'){n.endpoint=n.waterTarget||waterSpot(n);p.push(n.endpoint)}else if(!n.player&&n.nextAction==='交流'){p.push(socialSpot(n,k))}if(n.endpoint)p=[n.endpoint];else if(!walkable(...p[p.length-1]))p=[spawn(n.zone)];let x=n.x,y=n.y;for(let [a,b] of p){let part=safePath(x,y,a,b);if(!part.length)continue;n.path.push(...part);x=a;y=b}if(n.endpoint&&Math.hypot(x-n.endpoint[0],y-n.endpoint[1])>.01){n.path=[];n.routeRetry=elapsed+1;n.walking=false;return}n.routeRetry=null;if(!n.path.length)n.walking=false} function destination(n,z,k,action){n.routeRetry=null;n.targetZone=z;n.targetNode=k;n.nextAction=action;n.action='移動：'+action;n.remaining=0;if(!n.player&&n.inside){n.queued=true;n.releaseAt=elapsed+rand(20)*.4;n.action='出発待ち：'+action}else route(n,n.zone===z?k:gate(n))}
 // 施設の行動点を他の住民が塞ぐ場合のみ、衝突せず隣で行動を開始する。
@@ -573,6 +579,32 @@ function drawPeople(visible){
     const top=n.y-sz*(n.child?.72:1),speaking=n.bubble&&n.until>elapsed;
     const tagY=n.player&&top-13<camY?n.y+4:top-13;
     const w=c.measureText(n.name).width+8;
+    // 声かけは台詞と名札を一組にし、主人公の名札・姿を避けて置く。
+    const lineWidth=n===caller?c.measureText(callLine).width+12:0;
+    let callBox;
+    if(n===caller){
+      const half=Math.max(w,lineWidth)/2;
+      const left=camX+half,right=camX+cv.width-half;
+      const heroTop=player.y-sz*(player.child?.72:1);
+      const avoid=[...labels,{x:player.x,y:heroTop,width:32,height:player.y-heroTop}];
+      const side=n.x>=player.x?1:-1;
+      for(const y of [top-34,Math.min(top,heroTop-16)-36,n.y+4,Math.max(player.y,n.y)+22]){
+        if(y<camY||y+35>camY+cv.height)continue;
+        const obstacles=avoid.filter(r=>y<r.y+r.height+2&&y+35>r.y-2);
+        for(const dir of [side,-side]){
+          let x=n.x;
+          for(const r of obstacles){
+            const gap=half+r.width/2+3;
+            if(Math.abs(x-r.x)<gap)x=r.x+dir*gap;
+          }
+          x=clamp(x,left,right);
+          if(obstacles.every(r=>Math.abs(x-r.x)>=half+r.width/2+2)){
+            callBox={x,y};break;
+          }
+        }
+        if(callBox)break;
+      }
+    }
     const place=(text,y,width,height,fill,ink)=>{
       let outward=0;
       if(isMeeting(n)&&meeting.phase==='talk'){
@@ -581,10 +613,11 @@ function drawPeople(visible){
         const dx=n.x-n.chatPartner.x;
         outward=(Math.sign(dx)||Math.sign(n.id-n.chatPartner.id))*Math.max(0,(74-Math.abs(dx))/2);
       }
-      const x=clamp(n.x+outward,camX+width/2,camX+cv.width-width/2);
+      const x=callBox?.x??clamp(n.x+outward,camX+width/2,camX+cv.width-width/2);
+      if(callBox)y=callBox.y+(height===14?21:0);
       if(n.x<camX||n.x>camX+cv.width||y<camY||y+height>camY+cv.height)return;
       if(labels.some(r=>Math.abs(x-r.x)<(width+r.width)/2+1&&y<r.y+r.height+1&&y+height+1>r.y))return;
-      if(!n.player&&group.some(o=>o!==n&&
+      if(!n.player&&!callBox&&group.some(o=>o!==n&&
         (speaker(n)?o.player:n!==near||speaker(o))&&Math.abs(o.x-x)<width/2+10&&
         y<o.y&&y+height>o.y-sz*(o.child?.72:1)))return;
       c.fillStyle=fill;c.fillRect(x-width/2,y,width,height);
@@ -592,7 +625,7 @@ function drawPeople(visible){
       labels.push({x,y,width,height});
     };
     place(n.name,tagY,w,14,n.player?'#355e88':n===caller?'#89561e':'#42513c','white');
-    if(n===caller)place(callLine,top-34,c.measureText(callLine).width+12,18,'#fff1cd','#503818');
+    if(n===caller)place(callLine,top-34,lineWidth,18,'#fff1cd','#503818');
     else if(speaking)place(n.bubble,top-34,c.measureText(n.bubble).width+12,18,'#fffdf5','#4c5142');
   }
 }
@@ -1703,6 +1736,7 @@ function updateCaller(local){
     nextCall=elapsed+.4;
     caller=pickCaller(local.filter(n=>(callAgain.get(n.id)||0)<=elapsed));
     if(caller){
+      face(caller,player);
       offeredPlace=currentOffer(caller);
       callLine=offeredPlace?offeredPlace==='食堂'?'一緒に食べない？':offeredPlace+'まで歩かない？':invitation(caller);
       callEnd=elapsed+Math.max(8,rate*3);
