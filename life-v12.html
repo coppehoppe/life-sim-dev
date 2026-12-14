@@ -531,6 +531,11 @@ function blockedAtFacility(n,local,d){
   const [x,y]=n.endpoint;
   return clearSegment(n.x,n.y,x,y) && !bodyClear(n,n.x,n.y,x,y,local);
 }
+function socialDuration(n){
+  const t=elapsed%600;
+  const linger=townArt&&!n.player&&n.zone===0&&t>=150&&t<420;
+  return (linger?12:3)+rand(4);
+}
 function arrive(n,adjacent=false){if(!adjacent&&n.endpoint&&Math.hypot(n.x-n.endpoint[0],n.y-n.endpoint[1])>5){route(n,n.zone===n.targetZone?n.targetNode:gate(n));return}releaseLock(n);n.detour=null;n.walking=false;if(n.targetZone!==undefined&&n.zone!==n.targetZone){let previous=n.zone,next=zonePath(previous,n.targetZone)[1];if(next===undefined)return;const [gx,gy]=gatePoint(previous,next);
 const offset=gy===20||gy===MH-20?n.x-gx:n.y-gy;
 n.zone=next;
@@ -541,7 +546,7 @@ if(n.child&&n.zone===SCHOOL&&schoolActivities[n.action]){
   n.schoolVisits=(n.schoolVisits||0)+1;
   n.schoolDay=Math.floor(elapsed/600);
 }
-if(n.action==='交流')n.lastSocial=elapsed;if(n.action==='飲水')n.waterTarget=null;n.nextAction=null;n.remaining=n.action==='移動'?0:n.action==='飲水'?4:n.action==='交流'?3+rand(4):n.action==='散策'?1+rand(3):10+rand(15);n.inside=!n.player&&indoorAct(n.action)&&facility(n).type==='建物';if(townArt&&n.player&&n.zone===n.home&&['休息','自宅'].includes(n.action)){
+if(n.action==='交流')n.lastSocial=elapsed;if(n.action==='飲水')n.waterTarget=null;n.nextAction=null;n.remaining=n.action==='移動'?0:n.action==='飲水'?4:n.action==='交流'?socialDuration(n):n.action==='散策'?1+rand(3):10+rand(15);n.inside=!n.player&&indoorAct(n.action)&&facility(n).type==='建物';if(townArt&&n.player&&n.zone===n.home&&['休息','自宅'].includes(n.action)){
   if(n.action==='自宅')n.remaining=0;
   enterRoom();
 }
@@ -556,9 +561,13 @@ function sprite(n,c=mapContext){let moving=!(n.chatUntil>elapsed&&n.chatMode==='
 // 人混みでは主人公と話せる相手を優先し、別の人の顔に名札を重ねない。
 function drawPeople(visible){
   const group=visible.filter(n=>n.x>=camX-60&&n.x<=camX+cv.width+60&&n.y>=camY-60&&n.y<=camY+cv.height+80);
-  for(const n of group.sort((a,b)=>a.y-b.y))sprite(n);
+  // 合流中だけ、通行人の陰に話し手が隠れないようにする。
+  const talking=meeting?.phase==='talk'&&group.some(isMeeting);
+  const layer=n=>n.player?2:isMeeting(n)?1:0;
+  for(const n of group.sort((a,b)=>(talking&&layer(a)-layer(b))||a.y-b.y))sprite(n);
   const labels=[],near=caller||nearestResident(group);
-  const priority=n=>n.player?0:n===near?1:n.id===+watch.value?2:3;
+  const speaker=n=>talking&&isMeeting(n);
+  const priority=n=>n.player?0:n===caller?1:speaker(n)?2:n===near?3:n.id===+watch.value?4:5;
   c.font='10px system-ui';c.textAlign='center';
   for(const n of group.sort((a,b)=>priority(a)-priority(b)||a.id-b.id)){
     const top=n.y-sz*(n.child?.72:1),speaking=n.bubble&&n.until>elapsed;
@@ -575,7 +584,8 @@ function drawPeople(visible){
       const x=clamp(n.x+outward,camX+width/2,camX+cv.width-width/2);
       if(n.x<camX||n.x>camX+cv.width||y<camY||y+height>camY+cv.height)return;
       if(labels.some(r=>Math.abs(x-r.x)<(width+r.width)/2+1&&y<r.y+r.height+1&&y+height+1>r.y))return;
-      if(!n.player&&n!==near&&group.some(o=>o!==n&&Math.abs(o.x-x)<width/2+10&&
+      if(!n.player&&group.some(o=>o!==n&&
+        (speaker(n)?o.player:n!==near||speaker(o))&&Math.abs(o.x-x)<width/2+10&&
         y<o.y&&y+height>o.y-sz*(o.child?.72:1)))return;
       c.fillStyle=fill;c.fillRect(x-width/2,y,width,height);
       c.fillStyle=ink;c.fillText(text,x,y+height-4);
