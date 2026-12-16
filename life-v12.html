@@ -59,9 +59,11 @@ p{line-height:1.65}
 #conversationReply{font-size:16px;line-height:1.5;min-height:3em;margin:8px 0 12px}
 #conversationTopics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #conversationTopics:is(.reunion,.family),#answerChoices:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-#conversationTopics.family.reunion{grid-template-columns:repeat(6,minmax(0,1fr))}
-#conversationTopics.family.reunion button{grid-column:span 2}
-#conversationTopics.family.reunion :is(#familyTalk,#recallTalk){grid-column:span 3}
+/* 5話題なら3＋2、6話題なら通常の2列で家族の話の下に続きを置く。 */
+#conversationTopics.family:is(.reunion,.hasFamilyMemory){grid-template-columns:repeat(6,minmax(0,1fr))}
+#conversationTopics.family:is(.reunion,.hasFamilyMemory) button{grid-column:span 2}
+#conversationTopics.family:is(.reunion,.hasFamilyMemory) button:nth-child(n+4),
+#conversationTopics.family.reunion.hasFamilyMemory button{grid-column:span 3}
 #answerChoices{margin-bottom:8px}
 #conversation #answerChoices button{background:#e0efdf;border-color:#78977d}
 #conversation button{padding:6px 2px;min-height:44px;font-size:15px;border-radius:10px;
@@ -247,6 +249,7 @@ p{line-height:1.65}
     <button data-topic="work">仕事の話</button>
     <button id="familyTalk" data-topic="family" hidden>家族の話</button>
     <button id="recallTalk" data-topic="recall" hidden>この前の話</button>
+    <button id="familyFollow" data-topic="familyFollow" hidden>家族の続き</button>
   </div>
   <button id="inviteWalk" hidden>一緒に歩こう</button>
   <div id="walkChoices" hidden><button id="toFountain">噴水へ</button><button id="toBench">ベンチへ</button><button id="toMeal">市場の食堂で食事</button></div>
@@ -1808,13 +1811,16 @@ $('call').onclick=()=>{
 const conversation=$('conversation');
 let conversationState=null;
 
-function familyStory(n){
+function familyStory(n,requestedId=null){
   const family=people.filter(o=>o!==n&&(
     n.parentIds.includes(o.id)||o.parentIds.includes(n.id)||
     (n.spouseId===o.id&&o.spouseId===n.id)
   ));
   if(!family.length)return null;
-  const relative=family.find(o=>o.id!==n.lastFamilyId)||family[0];
+  const relative=requestedId===null
+    ?family.find(o=>o.id!==n.lastFamilyId)||family[0]
+    :family.find(o=>o.id===requestedId);
+  if(!relative)return null;
   const {id,name,g,job,action}=relative;
   if(relative.parentIds.includes(n.id)){
     const start='うちの子の'+name+'、';
@@ -1823,7 +1829,7 @@ function familyStory(n){
       if(activity){
         const scene={
           '学校':'校舎で授業中だよ。今日は何を習うのかな。',
-          '実習':'実習棟で実習中だよ。どんな話が聞けるか楽しみだな。',
+          '実習':'今、実習棟にいるよ。何を習ってるかな。',
           '菜園の手入れ':'実習菜園の手入れをしてるよ。芽は出たかな。',
           '遊び':'校庭で遊んでるよ。元気いっぱいだね。',
           '中庭で交流':'中庭でおしゃべりしてるよ。',
@@ -2543,6 +2549,15 @@ function startConversation(n){
   $('conversationRelation').textContent=prior?relationLabel(player,n,prior):'初対面';
   conversationState.family=townArt?familyStory(n):null;
   $('familyTalk').hidden=!conversationState.family;
+  // 同じ会話で別の家族について聞いても、続きの相手は再会時点で固定する。
+  const follow=townArt&&n.lastFamilyId!=null?familyStory(n,n.lastFamilyId):null;
+  if(follow&&follow.text===n.lastFamilyNews){
+    const relative=people[follow.id];
+    follow.text=relative.name+'のこと、覚えてくれてたんだね。ありがとう！';
+  }
+  conversationState.follow=follow;
+  $('familyFollow').hidden=!follow;
+  $('conversationTopics').classList.toggle('hasFamilyMemory',!!follow);
   $('conversationTopics').classList.toggle('family',!!conversationState.family);
   conversationState.recall=townArt?recallTalk(n):'';
   $('recallTalk').hidden=!conversationState.recall;
@@ -2582,9 +2597,12 @@ $('conversationTopics').onclick=e=>{
   countConversation(state);
   const topic=button.dataset.topic;
   let reply;
-  if(topic==='family'){
+  if(topic==='familyFollow'){
+    reply=state.follow.text;
+  }else if(topic==='family'){
     reply=state.family.text;
     n.lastFamilyId=state.family.id;
+    n.lastFamilyNews=reply;
   }else{
     reply=topic==='recall'?state.recall:conversationReply(n,topic,prior);
   }
