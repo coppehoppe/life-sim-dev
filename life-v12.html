@@ -58,7 +58,7 @@ p{line-height:1.65}
 #conversationRelation{font-size:13px}
 #conversationReply{font-size:16px;line-height:1.5;min-height:3em;margin:8px 0 12px}
 #conversationTopics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
-#conversationTopics:is(.reunion,.family),#answerChoices:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#conversationTopics:is(.reunion,.family),:is(#answerChoices,#activityChoices):not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
 /* 家族の話に加わる話題が奇数なら、短い基本の3話題を最初の1段に置く。 */
 #conversationTopics.family{grid-template-columns:repeat(6,minmax(0,1fr))}
 #conversationTopics.family button{grid-column:span 3}
@@ -68,8 +68,8 @@ p{line-height:1.65}
   .hasFamilyHeard:not(.reunion,.hasFamilyMemory),
   .reunion.hasFamilyMemory.hasFamilyHeard
 ) button:nth-child(-n+3){grid-column:span 2}
-#answerChoices{margin-bottom:8px}
-#conversation #answerChoices button{background:#e0efdf;border-color:#78977d}
+#answerChoices,#activityChoices{margin-bottom:8px}
+#conversation :is(#answerChoices,#activityChoices) button{background:#e0efdf;border-color:#78977d}
 #conversation button{padding:6px 2px;min-height:44px;font-size:15px;border-radius:10px;
   color:#214d40;border:1px solid #879e8c;background:#fffdf5;touch-action:manipulation}
 #conversation button:disabled{background:#e7ecdd;color:#456554}
@@ -308,6 +308,10 @@ p{line-height:1.65}
   <div id="answerChoices" role="group" aria-label="返事を選ぶ" hidden>
     <button id="answerWell">元気だよ</button>
     <button id="answerTired">ちょっと疲れた</button>
+  </div>
+  <div id="activityChoices" role="group" aria-label="今日の話に返事をする" hidden>
+    <button id="activityAsk">もっと聞かせて</button>
+    <button id="activityCare">おつかれさま</button>
   </div>
   <div id="conversationTopics" role="group" aria-label="話題を選ぶ">
     <button data-topic="greeting">あいさつ</button>
@@ -2306,6 +2310,40 @@ function countConversation(state){
   }
 }
 
+function answerActivity(care){
+  if(!conversation.open||!conversationState||$('activityChoices').hidden)return;
+  const n=conversationState.n;
+  $('activityChoices').hidden=true;
+  if(!homeActivity(n))return;
+  const {action,zone}=n.lastActivity;
+  let reply;
+  if(action==='仕事'){
+    const detail=[
+      '畑の土を指でほぐすと、水が足りてるか分かるんだ。',
+      '森では足元もよく見るよ。小さな薬草を見逃さないようにね。',
+      '工房では、最後の仕上げがいちばん好きなんだ。',
+      '釣り糸がぴんと張る瞬間、今でもどきどきするよ。'
+    ];
+    reply=care?(n.fatigue>=45?'ありがとう。今日は足を伸ばしてゆっくり休むよ。':
+      'ありがとう！　そう言ってもらえると、また頑張れるよ。'):
+      zones[zone]+'の仕事？　'+detail[n.job];
+  }else{
+    const stories={
+      '学校':['授業のあとは、習ったことを家で話すのが好きなんだ。','うん！　新しいことが分かるとうれしいな。'],
+      '実習':['実習棟では手を動かして覚えるんだ。何度も練習したくなるよ。','うん！　自分の手でやってみるのって面白いね。'],
+      '菜園の手入れ':['菜園の小さな芽を踏まないように、そっと歩くんだ。','うん！　明日はどのくらい育ってるかな。'],
+      '遊び':['校庭で遊ぶときは、かけっこがいちばん好き！','うん、もっと遊んでいたかったな！'],
+      '中庭で交流':['中庭で話してると、時間がすぐ過ぎちゃうんだ。','うん！　またみんなとおしゃべりしたいな。'],
+      'ひと休み':['学校のベンチからは、校庭がよく見えるんだ。','うん。風が気持ちよくて、少し眠くなっちゃった。']
+    };
+    reply=stories[action][care?1:0];
+  }
+  $('conversationReply').textContent=reply;
+}
+if(townArt){
+  $('activityAsk').onclick=()=>answerActivity(false);
+  $('activityCare').onclick=()=>answerActivity(true);
+}
 function respondToPlayer(tired){
   const state=conversationState;
   if(!conversation.open||!state||$('answerChoices').hidden)return;
@@ -2818,6 +2856,7 @@ $('declineOffer').onclick=()=>{
   announce(n.name+'の誘いを見送りました');
 };
 $('inviteWalk').onclick=()=>{
+  $('activityChoices').hidden=true;
   hideOffer();
   $('inviteWalk').hidden=true;
   $('answerChoices').hidden=true;
@@ -2875,6 +2914,7 @@ function startConversation(n){
   $('conversationTopics').classList.toggle('reunion',!!conversationState.recall);
   const followUp=townArt&&n.lastAnswer&&n.lastAnswer.meeting===prior?.meetings;
   $('offerChoices').hidden=!offer;
+  $('activityChoices').hidden=true;
   $('answerChoices').hidden=!!offer||!followUp;
   $('answerWell').textContent=followUp&&n.lastAnswer.tired?'もう元気だよ':'元気だよ';
   $('answerTired').textContent=followUp&&n.lastAnswer.tired?'まだ疲れてる':'ちょっと疲れた';
@@ -2928,6 +2968,9 @@ $('conversationTopics').onclick=e=>{
   }
   if(townArt){
     rememberTalk(n,topic);
+    $('activityChoices').hidden=topic!=='work'||!homeActivity(n);
+    if(!$('activityChoices').hidden)
+      $('activityCare').textContent=!n.child?'おつかれさま':n.lastActivity.action==='ひと休み'?'ゆっくりできた？':'楽しかった？';
     $('answerChoices').hidden=topic!=='day'||!!state.answered;
     $('answerWell').textContent='元気だよ';
     $('answerTired').textContent='ちょっと疲れた';
@@ -2939,6 +2982,7 @@ $('conversationTopics').onclick=e=>{
 
 function endConversation(departing=false){
   if(!conversationState)return;
+  $('activityChoices').hidden=true;
   const {n,poses,spoken}=conversationState;
   conversationState=null;
   Object.assign(player,poses[0]);Object.assign(n,poses[1]);
