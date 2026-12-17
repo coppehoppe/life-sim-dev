@@ -168,14 +168,24 @@ p{line-height:1.65}
 #residents #status{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
 #recentTalks{margin:10px 0 14px}
 #recentTalks h3{margin:0 0 5px;font-size:14px;color:#214d40}
-#recentList{display:grid;gap:4px}
-#recentList button[data-resident]{
+#residentSearch:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 6px;margin:10px 0}
+#residentSearch label{font-weight:700;color:#214d40}
+#searchCount{font-size:13px;text-align:right;align-self:center}
+#residentQuery{min-width:0;min-height:44px;padding:6px 9px;font-size:16px;
+  color:#214d40;background:#fffdf6;border:1px solid #879e8c;border-radius:10px}
+#clearSearch{font-size:14px}
+#searchResults:empty{display:none}
+#searchResults:not(:empty){grid-column:1/-1;overflow-y:auto;max-height:min(246px,35dvh);
+  scrollbar-color:#879e8c #e5ebdc;scrollbar-width:thin}
+#recentList,#searchResults:not(:empty){display:grid;gap:4px}
+:is(#recentList,#searchResults) button[data-resident]{
   display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
   align-items:center;min-height:46px;padding:4px 10px;
   text-align:left;line-height:1.35;overflow-wrap:anywhere}
-#recentList .person{font-size:14px}
-#recentList .where{grid-column:1;font-size:13px;font-weight:400;color:#4d574b}
-#recentList .go{grid-area:1/2/3/3;font-size:13px;padding-left:10px;border-left:1px solid #c6c4ac}
+:is(#recentList,#searchResults) .person{font-size:14px}
+:is(#recentList,#searchResults) .where{grid-column:1;font-size:13px;font-weight:400;color:#4d574b}
+:is(#recentList,#searchResults) .go{grid-area:1/2/3/3;font-size:13px;padding-left:10px;border-left:1px solid #c6c4ac}
 #meetingMemory{margin:8px 0;padding:8px 10px;background:#f8ebcf;border-radius:8px;color:#523b28}
 #meetingMemory header{justify-content:space-between;color:#70532f;font-size:12px}
 #memoryText{display:block;margin-top:2px;line-height:1.5;overflow-wrap:anywhere}
@@ -207,6 +217,13 @@ p{line-height:1.65}
 <button data-view="residents">住民</button><button data-view="guildScores">成績</button>
 <button data-view="options">設定</button></nav>
 <div class="panel" id="residents"><h2>住民と暮らし</h2><p id="status"></p><p id="meetingNote"></p>
+<div id="residentSearch" role="search" hidden>
+  <label for="residentQuery">名前で探す</label>
+  <span id="searchCount" role="status"></span>
+  <input id="residentQuery" type="text" placeholder="名前の一部や番号" autocomplete="off" aria-controls="searchResults">
+  <button id="clearSearch" type="button">クリア</button>
+  <div id="searchResults"></div>
+</div>
 <div id="recentTalks" hidden>
   <h3>最近話した人</h3>
   <div id="recentList"></div>
@@ -1492,6 +1509,7 @@ if(townArt){
 function draw(){
 if(visitFocus)validateVisitFocus();
 if(recentResidents.length)refreshRecentLocations();
+if(searchRows.length)refreshRecentLocations(searchRows);
 if($('routes').open)showSchoolGuide();
 if(guildScores.open&&shownDeliveries!==market.delivered[shownJob])renderGuild();
 navZone=area;const actionText=player.nextAction==='移動'&&player.targetZone!=null
@@ -2025,13 +2043,34 @@ function openingWords(n,prior){
 
 const recentResidents=[];
 $('recentTalks').hidden=true;
-function refreshRecentLocations(){
-  for(const row of recentResidents){
+function refreshRecentLocations(rows=recentResidents){
+  for(const row of rows){
     const n=row.resident;
     const status=n.queued?'移動待ち':n.inside?'屋内':'屋外';
     const location=zones[n.zone]+'・'+status;
     if(row.where.textContent!==location)row.where.textContent=location;
   }
+}
+function residentRow(n,beforeVisit){
+  const button=document.createElement('button');
+  button.type='button';
+  button.dataset.resident=n.id;
+  function label(className,text){
+    const span=document.createElement('span');
+    span.className=className;
+    span.textContent=text;
+    button.append(span);
+    return span;
+  }
+  label('person',n.name);
+  const row={resident:n,button,where:label('where','')};
+  label('go','場所へ');
+  button.onclick=()=>{
+    if(beforeVisit)beforeVisit();
+    selectResident(n);
+    $('follow').click();
+  };
+  return row;
 }
 function rememberResident(n){
   const index=recentResidents.findIndex(row=>row.resident.id===n.id);
@@ -2039,29 +2078,48 @@ function rememberResident(n){
   if(index>=0){
     [row]=recentResidents.splice(index,1);
   }else{
-    const button=document.createElement('button');
-    button.type='button';
-    button.dataset.resident=n.id;
-    function label(className,text){
-      const span=document.createElement('span');
-      span.className=className;
-      span.textContent=text;
-      button.append(span);
-      return span;
-    }
-    label('person',n.name);
-    row={resident:n,button,where:label('where','')};
-    label('go','場所へ');
-    button.onclick=()=>{
-      selectResident(n);
-      $('follow').click();
-    };
+    row=residentRow(n);
   }
   recentResidents.unshift(row);
   if(recentResidents.length>3)recentResidents.pop().button.remove();
   $('recentList').prepend(row.button);
   $('recentTalks').hidden=false;
   refreshRecentLocations();
+}
+
+let searchRows=[];
+function residentKey(value){
+  return value.normalize('NFKC').replace(/[\s・·]/gu,'')
+    .replace(/[ぁ-ゖ]/gu,c=>String.fromCharCode(c.charCodeAt(0)+96));
+}
+if(townArt){
+  const input=$('residentQuery'),results=$('searchResults'),count=$('searchCount');
+  const names=people.filter(n=>!n.player).map(n=>({n,key:residentKey(n.name)}));
+  let composing=false,previousKey=null;
+  function search(){
+    const key=residentKey(input.value);
+    if(key===previousKey)return;
+    previousKey=key;
+    const matches=key?names.filter(o=>o.key.includes(key)):[];
+    matches.sort((a,b)=>Number(b.key===key)-Number(a.key===key));
+    searchRows=matches.map(o=>residentRow(o.n,clearSearch));
+    refreshRecentLocations(searchRows);
+    results.replaceChildren(...searchRows.map(row=>row.button));
+    results.scrollTop=0;
+    count.textContent=!key?'':matches.length?matches.length+'人':'該当なし';
+  }
+  function clearSearch(){
+    input.blur();
+    composing=false;
+    input.value='';
+    search();
+  }
+  input.addEventListener('compositionstart',()=>{composing=true});
+  input.addEventListener('compositionend',()=>{composing=false;search()});
+  input.addEventListener('input',e=>{if(!composing&&!e.isComposing)search()});
+  $('clearSearch').onclick=clearSearch;
+  $('residentSearch').hidden=false;
+  if(input.value)search();
 }
 function countConversation(state){
   const {n}=state;
