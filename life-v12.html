@@ -59,11 +59,15 @@ p{line-height:1.65}
 #conversationReply{font-size:16px;line-height:1.5;min-height:3em;margin:8px 0 12px}
 #conversationTopics{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #conversationTopics:is(.reunion,.family),#answerChoices:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-/* 5話題なら3＋2、6話題なら通常の2列で家族の話の下に続きを置く。 */
-#conversationTopics.family:is(.reunion,.hasFamilyMemory){grid-template-columns:repeat(6,minmax(0,1fr))}
-#conversationTopics.family:is(.reunion,.hasFamilyMemory) button{grid-column:span 2}
-#conversationTopics.family:is(.reunion,.hasFamilyMemory) button:nth-child(n+4),
-#conversationTopics.family.reunion.hasFamilyMemory button{grid-column:span 3}
+/* 家族の話に加わる話題が奇数なら、短い基本の3話題を最初の1段に置く。 */
+#conversationTopics.family{grid-template-columns:repeat(6,minmax(0,1fr))}
+#conversationTopics.family button{grid-column:span 3}
+#conversationTopics.family:is(
+  .reunion:not(.hasFamilyMemory,.hasFamilyHeard),
+  .hasFamilyMemory:not(.reunion,.hasFamilyHeard),
+  .hasFamilyHeard:not(.reunion,.hasFamilyMemory),
+  .reunion.hasFamilyMemory.hasFamilyHeard
+) button:nth-child(-n+3){grid-column:span 2}
 #answerChoices{margin-bottom:8px}
 #conversation #answerChoices button{background:#e0efdf;border-color:#78977d}
 #conversation button{padding:6px 2px;min-height:44px;font-size:15px;border-radius:10px;
@@ -287,6 +291,7 @@ p{line-height:1.65}
     <button id="familyTalk" data-topic="family" hidden>家族の話</button>
     <button id="recallTalk" data-topic="recall" hidden>この前の話</button>
     <button id="familyFollow" data-topic="familyFollow" hidden>家族の続き</button>
+    <button id="familyHeard" data-topic="familyHeard" hidden>家族から聞いたよ</button>
   </div>
   <button id="inviteWalk" hidden>一緒に歩こう</button>
   <div id="walkChoices" hidden><button id="toFountain">噴水へ</button><button id="toBench">ベンチへ</button><button id="toMeal">市場の食堂で食事</button></div>
@@ -1922,6 +1927,32 @@ function familyStory(n,requestedId=null){
   return {id,text:start+jobs[job]+'ギルドで働いてるよ。'};
 }
 
+// 家族に聞いた時点の話を残す。本人が移動しても、話題を現在の場所に置き換えない。
+function heardReply(source,n){
+  const intro=source.name+'から聞いたの？　';
+  if(n.parentIds.includes(source.id)){
+    if(n.schoolDay===Math.floor(elapsed/600)){
+      const scene=n.zone===SCHOOL&&schoolActivities[n.action];
+      const school={
+        '学校':'校舎で授業を受けたよ。',
+        '実習':'実習棟で実習をしたよ。',
+        '菜園の手入れ':'実習菜園の手入れをしたよ。芽が出るのが楽しみ！',
+        '遊び':'校庭で遊んだよ。楽しかった！',
+        '中庭で交流':'中庭でおしゃべりしたよ。',
+        'ひと休み':'学校のベンチでひと休みしたよ。'
+      };
+      return intro+(scene?school[n.action]:'うん、今日は学校に行ったよ。');
+    }
+    if(n.targetZone===SCHOOL&&n.zone!==SCHOOL)return intro+'うん、学校に向かってたんだ。';
+    return intro+'そう、今'+n.age+'歳だよ！';
+  }
+  if(n.action==='仕事')return intro+zones[n.zone]+'で仕事をしてたんだ。';
+  if(n.action==='訓練')return intro+zones[n.zone]+'で訓練してたよ。';
+  if(n.action==='休息'&&n.zone===n.home)return intro+'家でひと休みしてたよ。';
+  if(n.workPoints>0)return intro+'あの時点で'+productNames[n.job]+'を'+n.workPoints+'個納めてたよ。';
+  return intro+'うん、'+jobs[n.job]+'ギルドで働いてるよ。';
+}
+
 function conversationReply(n,topic,prior){
   if(topic==='greeting'){
     const hour=elapsed%600;
@@ -2717,6 +2748,9 @@ function startConversation(n){
   $('conversationRelation').textContent=prior?relationLabel(player,n,prior):'初対面';
   conversationState.family=townArt?familyStory(n):null;
   $('familyTalk').hidden=!conversationState.family;
+  const heard=townArt&&n.familyHeard?.day===Math.floor(elapsed/600);
+  $('familyHeard').hidden=!heard;
+  $('conversationTopics').classList.toggle('hasFamilyHeard',heard);
   // 同じ会話で別の家族について聞いても、続きの相手は再会時点で固定する。
   const follow=townArt&&n.lastFamilyId!=null?familyStory(n,n.lastFamilyId):null;
   if(follow&&follow.text===n.lastFamilyNews){
@@ -2765,12 +2799,19 @@ $('conversationTopics').onclick=e=>{
   countConversation(state);
   const topic=button.dataset.topic;
   let reply;
-  if(topic==='familyFollow'){
+  if(topic==='familyHeard'){
+    reply=n.familyHeard.reply;
+    delete n.familyHeard;
+    button.hidden=true;
+    $('conversationTopics').classList.remove('hasFamilyHeard');
+  }else if(topic==='familyFollow'){
     reply=state.follow.text;
   }else if(topic==='family'){
     reply=state.family.text;
     n.lastFamilyId=state.family.id;
     n.lastFamilyNews=reply;
+    const relative=people[state.family.id];
+    relative.familyHeard={day:Math.floor(elapsed/600),reply:heardReply(n,relative)};
   }else{
     reply=topic==='recall'?state.recall:conversationReply(n,topic,prior);
   }
