@@ -170,8 +170,12 @@ p{line-height:1.65}
   }
 }
 #residents #status{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
-#recentTalks,#residentFamily{margin:10px 0 14px}
-#recentTalks h3,#familyTitle{margin:0 0 5px;font-size:14px;color:#214d40}
+#heardTalks,#recentTalks,#residentFamily{margin:10px 0 14px}
+#heardTalks h3,#recentTalks h3,#familyTitle{margin:0 0 5px;font-size:14px;color:#214d40}
+#heardTalks h3{display:flex;align-items:center;justify-content:space-between}
+#heardTalks h3 span{font-size:12px;color:#70532f;background:#f8ebcf;border-radius:6px;padding:2px 7px}
+#heardList{overflow-y:auto;max-height:min(149px,30dvh);scrollbar-color:#879e8c #e5ebdc;scrollbar-width:thin}
+#heardTalks:has(#heardList button:nth-child(4)) h3 span::before{content:"↕ スクロール　";font-weight:400}
 #residentSearch:not([hidden]){
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 6px;margin:10px 0}
 #residentSearch label{font-weight:700;color:#214d40}
@@ -182,14 +186,14 @@ p{line-height:1.65}
 #searchResults:empty{display:none}
 #searchResults:not(:empty){grid-column:1/-1;overflow-y:auto;max-height:min(246px,35dvh);
   scrollbar-color:#879e8c #e5ebdc;scrollbar-width:thin}
-#recentList,#familyList,#searchResults:not(:empty){display:grid;gap:4px}
-:is(#recentList,#familyList,#searchResults) button[data-resident]{
+#heardList,#recentList,#familyList,#searchResults:not(:empty){display:grid;gap:4px}
+:is(#heardList,#recentList,#familyList,#searchResults) button[data-resident]{
   display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
   align-items:center;min-height:46px;padding:4px 10px;
   text-align:left;line-height:1.35;overflow-wrap:anywhere}
-:is(#recentList,#familyList,#searchResults) .person{font-size:14px}
-:is(#recentList,#familyList,#searchResults) .where{grid-column:1;font-size:13px;font-weight:400;color:#4d574b}
-:is(#recentList,#familyList,#searchResults) .go{grid-area:1/2/3/3;font-size:13px;padding-left:10px;border-left:1px solid #c6c4ac}
+:is(#heardList,#recentList,#familyList,#searchResults) .person{font-size:14px}
+:is(#heardList,#recentList,#familyList,#searchResults) .where{grid-column:1;font-size:13px;font-weight:400;color:#4d574b}
+:is(#heardList,#recentList,#familyList,#searchResults) .go{grid-area:1/2/3/3;font-size:13px;padding-left:10px;border-left:1px solid #c6c4ac}
 #meetingMemory{margin:8px 0;padding:8px 10px;background:#f8ebcf;border-radius:8px;color:#523b28}
 #meetingMemory header{justify-content:space-between;color:#70532f;font-size:12px}
 #memoryText{display:block;margin-top:2px;line-height:1.5;overflow-wrap:anywhere}
@@ -227,6 +231,10 @@ p{line-height:1.65}
   <input id="residentQuery" type="text" placeholder="名前の一部や番号" autocomplete="off" aria-controls="searchResults">
   <button id="clearSearch" type="button">クリア</button>
   <div id="searchResults"></div>
+</div>
+<div id="heardTalks" hidden>
+  <h3>家族から聞いた話<span>今日だけ</span></h3>
+  <div id="heardList"></div>
 </div>
 <div id="recentTalks" hidden>
   <h3>最近話した人</h3>
@@ -1520,6 +1528,7 @@ function draw(){
 if(visitFocus)validateVisitFocus();
 if(recentResidents.length)refreshRecentLocations();
 if(searchRows.length)refreshRecentLocations(searchRows);
+if(heardRows.length)refreshHeardList();
 refreshResidentFamily();
 if($('routes').open)showSchoolGuide();
 if(guildScores.open&&shownDeliveries!==market.delivered[shownJob])renderGuild();
@@ -2113,6 +2122,30 @@ function residentRow(n,beforeVisit,name=n.name){
     $('follow').click();
   };
   return row;
+}
+const heardRows=[];
+let heardDay=0;
+function refreshHeardList(changed){
+  if(!townArt)return;
+  const today=Math.floor(elapsed/600);
+  if(heardDay!==today){
+    heardDay=today;
+    heardRows.length=0;
+    $('heardList').replaceChildren();
+    $('heardTalks').hidden=true;
+  }
+  if(changed){
+    const index=heardRows.findIndex(row=>row.resident===changed);
+    const row=index<0?null:heardRows.splice(index,1)[0];
+    if(changed.familyHeard?.day===today){
+      const current=row||residentRow(changed);
+      heardRows.unshift(current);
+      $('heardList').prepend(current.button);
+      $('heardList').scrollTop=0;
+    }else if(row)row.button.remove();
+    $('heardTalks').hidden=!heardRows.length;
+  }
+  refreshRecentLocations(heardRows);
 }
 let familyOwner=null,familyRows=[];
 function refreshResidentFamily(){
@@ -2802,6 +2835,7 @@ $('conversationTopics').onclick=e=>{
   if(topic==='familyHeard'){
     reply=n.familyHeard.reply;
     delete n.familyHeard;
+    refreshHeardList(n);
     button.hidden=true;
     $('conversationTopics').classList.remove('hasFamilyHeard');
   }else if(topic==='familyFollow'){
@@ -2812,6 +2846,7 @@ $('conversationTopics').onclick=e=>{
     n.lastFamilyNews=reply;
     const relative=people[state.family.id];
     relative.familyHeard={day:Math.floor(elapsed/600),reply:heardReply(n,relative)};
+    refreshHeardList(relative);
   }else{
     reply=topic==='recall'?state.recall:conversationReply(n,topic,prior);
   }
