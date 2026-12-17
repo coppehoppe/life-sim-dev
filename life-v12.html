@@ -169,6 +169,18 @@ p{line-height:1.65}
     margin:5px 0 8px;font-size:15px;line-height:1.42;min-height:2.84em
   }
 }
+#options:has(#soundSettings:not([hidden])){min-height:calc(100dvh - 48px)}
+#soundSettings{padding:10px 12px 6px;margin-bottom:16px;background:#e5ebdc;
+  border:1px solid #c6d1ba;border-radius:12px;color:#214d40}
+#soundSettings header{justify-content:space-between}
+#soundSettings h2{margin:0;font-size:16px;flex:none}
+#soundSettings p{margin:4px 0;font-size:13px;color:#4d574b}
+#soundStatus{font-size:12px;font-weight:600;text-wrap:balance}
+#muteSound[aria-pressed=true]{background:#214d40;border-color:#214d40;color:#fff8e8}
+#soundSettings .volumeRow{display:grid;align-items:center;
+  grid-template-columns:3em minmax(0,1fr) 3em;gap:8px;font-weight:600}
+.volumeRow input{margin:0;width:100%;min-width:0;height:44px;accent-color:#28634d;cursor:pointer}
+.volumeRow output{text-align:right;font-variant-numeric:tabular-nums}
 #residents #status{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
 #outsideMark:not([hidden]){
   display:block;width:fit-content;margin:1px auto 0;padding:1px 8px;
@@ -290,7 +302,26 @@ p{line-height:1.65}
 <section id="schoolGuide">
   <div><b>学校</b><div id="schoolLife"></div></div>
   <button id="walkSchool">学校へ歩く</button>
-</section><section><select id="travel"></select><button id="go">歩いて移動</button></section><p id="connections"></p><details><summary>観察用瞬間移動</summary><section id="areas"></section></details></details><div class="panel" id="options"><h2>表示と外見</h2><section><select id="size"><option value="52">標準サイズ</option><option value="40">小さめ</option><option value="68">大きめ</option></select></section><section><button id="gender">男女切替</button><button id="hair">髪型切替</button><button id="cloth">衣装切替</button></section><section><label>髪色 <select id="hc"></select></label><label>肌色 <select id="sc"></select></label></section>
+</section><section><select id="travel"></select><button id="go">歩いて移動</button></section><p id="connections"></p><details><summary>観察用瞬間移動</summary><section id="areas"></section></details></details><div class="panel" id="options">
+<div id="soundSettings" hidden>
+  <header>
+    <h2>音楽と効果音</h2>
+    <span id="soundStatus" role="status"></span>
+    <button id="muteSound" type="button" aria-pressed="false">全消音</button>
+  </header>
+  <p>最初の操作で音が鳴ります。</p>
+  <div class="volumeRow">
+    <label for="musicVolume">音楽</label>
+    <input type="range" id="musicVolume" min="0" max="100" value="45">
+    <output id="musicLevel" for="musicVolume">45%</output>
+  </div>
+  <div class="volumeRow">
+    <label for="effectVolume">効果音</label>
+    <input type="range" id="effectVolume" min="0" max="100" value="55">
+    <output id="effectLevel" for="effectVolume">55%</output>
+  </div>
+</div>
+<h2>表示と外見</h2><section><select id="size"><option value="52">標準サイズ</option><option value="40">小さめ</option><option value="68">大きめ</option></select></section><section><button id="gender">男女切替</button><button id="hair">髪型切替</button><button id="cloth">衣装切替</button></section><section><label>髪色 <select id="hc"></select></label><label>肌色 <select id="sc"></select></label></section>
 <h2>遊び方</h2>
 <p>地面をタップするとそこまで歩きます。指を滑らせて動かし、大きく倒すと走ります。出口の帯をタップするか、外へ歩くと隣のエリアに移ります。移ったらいったん指を離してください。扉をタップすると建物の前まで歩きます。近くの住民をタップするか「話す」で会話を始めます。</p>
 <p>仕事を終えたら「納品」で収入と仕事点を受け取れます。「住民の場所へ」は観察用の瞬間移動です。</p>
@@ -514,7 +545,180 @@ if(marketTrial){
   $('eat').innerHTML='食事<small>＋買い物</small>';
   $('eat').title='成人は食後に1日1回、食費6食分を残して余剰品を最大9個買います';
 }
+// 王国の小径 — 6/8拍子。ゲームの倍速と切り離し、音声クロック上で演奏する。
+function createKingdomMusic(ctx,bus){
+  // 各小節は低音、分散和音の3音、旋律（0は伸ばす、-1は休符）。
+  const score=[
+    [43,55,59,62, 71,0,69,67,0,62],
+    [42,54,57,62, 69,0,0,66,0,-1],
+    [40,52,55,59, 67,0,71,74,0,71],
+    [36,52,55,60, 69,0,67,64,0,-1],
+    [47,55,59,62, 62,67,69,71,0,74],
+    [45,52,57,60, 76,0,0,72,0,71],
+    [38,54,57,62, 69,0,67,66,0,64],
+    [38,54,57,60, 62,0,0,-1,62,66],
+    [43,55,59,62, 67,0,69,71,0,74],
+    [47,54,59,62, 78,0,0,74,0,71],
+    [36,52,55,60, 76,0,74,72,0,67],
+    [40,52,55,59, 71,0,0,67,0,-1],
+    [45,52,57,60, 69,0,71,72,0,76],
+    [38,54,57,62, 74,0,69,66,0,69],
+    [43,55,59,62, 67,0,0,0,0,0],
+    [43,55,59,62, -1,0,0,-1,0,0]
+  ];
+  const wave=partials=>ctx.createPeriodicWave(new Float32Array(partials.length),new Float32Array(partials));
+  const flute=wave([0,1,.16,.08,.025,.018]),harp=wave([0,1,.44,.23,.09,.05,.035]);
+  const body=wave([0,1,.5,.12]),bell=wave([0,1,.24,.04,.15]);
+  const mix=ctx.createGain(),echo=ctx.createDelay(),wash=ctx.createGain(),filter=ctx.createBiquadFilter();
+  mix.connect(bus);
+  echo.delayTime.value=.39;
+  filter.frequency.value=1800;
+  wash.gain.value=.18;
+  mix.connect(echo);echo.connect(filter);filter.connect(wash);wash.connect(bus);wash.connect(echo);
+  function note(voice,key,t,length,level){
+    const osc=ctx.createOscillator(),env=ctx.createGain();
+    osc.setPeriodicWave(voice);
+    osc.frequency.value=440*2**((key-69)/12);
+    const volume=env.gain;
+    volume.setValueAtTime(0,t);
+    if(voice===flute){
+      osc.detune.setValueAtTime(-8,t);
+      osc.detune.linearRampToValueAtTime(0,t+.07);
+      volume.linearRampToValueAtTime(level,t+.065);
+      volume.linearRampToValueAtTime(level*.78,t+length*.76);
+      volume.exponentialRampToValueAtTime(.0001,t+length+.095);
+    }else{
+      volume.linearRampToValueAtTime(level,t+.012);
+      volume.exponentialRampToValueAtTime(level*.18,t+length*.43);
+      volume.exponentialRampToValueAtTime(.0001,t+length);
+    }
+    osc.connect(env);env.connect(mix);
+    osc.start(t);osc.stop(t+length+.12);
+  }
+  let bar=0,step=0,next=ctx.currentTime+.055,night=false,beat=.26;
+  function schedule(){
+    if(ctx.state!=='running'||document.hidden)return;
+    // 復帰時に過ぎた音符をまとめて鳴らさない。
+    if(next<ctx.currentTime)next=ctx.currentTime+.025;
+    while(next<ctx.currentTime+.22){
+      if(step===0){
+        night=elapsed%600>=450;
+        beat=night?.335:.26;
+      }
+      const row=score[bar%score.length],t=next;
+      const interlude=bar>=16;
+      if(step===0)note(body,row[0],t,beat*6,night?.09:.115);
+      const chord=[1,2,3,2,3,2][step];
+      if(step!==0&&(!night||step%2===1))
+        note(harp,row[chord],t,beat*4,step===3?.078:.054);
+      const key=row[4+step];
+      if(key>0){
+        let span=1;
+        while(row[4+step+span]===0)span++;
+        if(night||interlude){
+          if(step===0||step===3)note(bell,key,t,beat*6,night?.064:.078);
+        }else note(flute,key,t,beat*span,.078);
+      }
+      next+=beat;
+      if(++step===6){step=0;bar=(bar+1)%24}
+    }
+  }
+  schedule();
+  setInterval(schedule,80);
+}
+
 const townArt=new URLSearchParams(location.search).get('art')==='town';
+// 音声の利用可否は生活シミュレーションに影響させない。
+let playKingdomEffect=()=>{};
+if(townArt&&typeof window!=='undefined'&&document.addEventListener){
+  const storageKey='eldia.sound.v1';
+  const prefs={music:45,effect:55,muted:false};
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  let ctx,musicBus,effectBus,failed=false,saved=true;
+  try{
+    const data=JSON.parse(window.localStorage.getItem(storageKey));
+    if(data){
+      for(const key of ['music','effect']){
+        if(Number.isInteger(data[key])&&data[key]>=0&&data[key]<=100)prefs[key]=data[key];
+      }
+      prefs.muted=data.muted===true;
+    }
+  }catch{saved=false}
+  function status(){
+    const label=!Audio?'音声非対応':failed?'音声を再生できません':prefs.muted?'消音中':
+      !ctx?'':document.hidden||ctx.state!=='running'?'一時停止中':'再生中';
+    $('soundStatus').textContent=label+(saved?'':' 設定は今回のみ');
+  }
+  function applyVolume(save=false){
+    for(const key of ['music','effect']){
+      $(key+'Volume').value=prefs[key];
+      $(key+'Level').textContent=prefs[key]+'%';
+      const bus=key==='music'?musicBus:effectBus;
+      if(bus){
+        const level=prefs.muted?0:prefs[key]/100;
+        if(save)bus.gain.setTargetAtTime(level,ctx.currentTime,.008);
+        else bus.gain.value=level;
+      }
+    }
+    $('muteSound').setAttribute('aria-pressed',String(prefs.muted));
+    if(save){
+      try{window.localStorage.setItem(storageKey,JSON.stringify(prefs));saved=true}
+      catch{saved=false}
+    }
+    status();
+  }
+  function syncAudio(){
+    if(!ctx||failed)return;
+    try{
+      const change=document.hidden?ctx.suspend():ctx.resume();
+      change.then(status,status);
+    }catch{status()}
+  }
+  function unlockAudio(){
+    if(!Audio||failed||document.hidden||ctx?.state==='running')return;
+    try{
+      if(!ctx){
+        ctx=new Audio();
+        musicBus=ctx.createGain();effectBus=ctx.createGain();
+        applyVolume();
+        musicBus.connect(ctx.destination);effectBus.connect(ctx.destination);
+        ctx.onstatechange=status;
+        createKingdomMusic(ctx,musicBus);
+      }
+      syncAudio();
+    }catch{failed=true;status()}
+  }
+  for(const event of ['pointerdown','touchend','keydown','click']){
+    document.addEventListener(event,unlockAudio,{capture:true,passive:true});
+  }
+  document.addEventListener('visibilitychange',syncAudio);
+  for(const key of ['music','effect']){
+    $(key+'Volume').oninput=e=>{
+      prefs[key]=Number(e.target.value);
+      applyVolume(true);
+    };
+  }
+  $('muteSound').onclick=()=>{prefs.muted=!prefs.muted;applyVolume(true)};
+  $('soundSettings').hidden=false;
+  applyVolume();
+  playKingdomEffect=kind=>{
+    if(!ctx||failed||document.hidden||prefs.muted||!prefs.effect)return;
+    const notes=kind==='talk'?[523.25,659.25]:kind==='choice'?[783.99]:[392,293.66];
+    try{
+      notes.forEach((frequency,i)=>{
+        const at=ctx.currentTime+i*.085;
+        const tone=ctx.createOscillator(),volume=ctx.createGain();
+        tone.type='sine';tone.frequency.value=frequency;
+        volume.gain.setValueAtTime(0,at);
+        volume.gain.linearRampToValueAtTime(.07,at+.009);
+        volume.gain.exponentialRampToValueAtTime(.0001,at+.17);
+        tone.connect(volume);volume.connect(effectBus);
+        tone.start(at);tone.stop(at+.18);
+        tone.onended=()=>{tone.disconnect();volume.disconnect()};
+      });
+    }catch{failed=true;status()}
+  };
+}
 const marketArtEnabled=townArt||marketTrial||new URLSearchParams(location.search).get('art')==='market';
 const openingStock=market.stock.slice();
 for(let h of homes){h.supplies=0;h.cashIn=0;h.cashOut=0;h.meals=0;h.log=[]}function logHome(n,msg){let h=homes[n.houseId-1];h.log.unshift(year+'年'+day+'日 '+n.name+'：'+msg);if(h.log.length>8)h.log.pop()}function deliverGoods(n){let q=n.cargo|0,j=n.job;if(!q||j==null)return 0;
@@ -625,7 +829,7 @@ const offset=gy===20||gy===MH-20?n.x-gx:n.y-gy;
 n.zone=next;
 [n.x,n.y]=gateLane(next,previous,n,n.player?n.gateOffset??offset:undefined);
 if(n.player)n.gateOffset=undefined;
-if(!n.player){n.entryFrom=previous;n.inside=true;n.queued=true;n.releaseAt=elapsed+rand(8)*.3;n.action='到着待ち：'+n.nextAction;return}area=n.zone;route(n,n.zone===n.targetZone?n.targetNode:gate(n));return}if(n.nextAction){n.action=n.nextAction;
+if(!n.player){n.entryFrom=previous;n.inside=true;n.queued=true;n.releaseAt=elapsed+rand(8)*.3;n.action='到着待ち：'+n.nextAction;return}area=n.zone;playKingdomEffect('travel');route(n,n.zone===n.targetZone?n.targetNode:gate(n));return}if(n.nextAction){n.action=n.nextAction;
 if(n.child&&n.zone===SCHOOL&&schoolActivities[n.action]){
   n.schoolVisits=(n.schoolVisits||0)+1;
   n.schoolDay=Math.floor(elapsed/600);
@@ -1611,7 +1815,7 @@ if(n.stall>1.2&&!n.detour){let avoid=reserveDetour(n,goal,local);if(avoid){n.det
   }
   draw();drawJoy();requestAnimationFrame(tick);
 }
-function visit(z){finishWalk();if(townArt&&room.open){sleepUntil=0;room.close()}noticeUntil=0;player.gateOffset=undefined;navZone=z;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.targetZone=undefined;area=z;player.zone=z;[player.x,player.y]=spawn(z);player.path=[];player.inside=false;player.nextAction=null;player.remaining=0;player.action='自由行動'}$('travel').innerHTML=zones.map((z,i)=>`<option value="${i}">${z}</option>`).join('');$('go').onclick=()=>{let z=+$('travel').value;returnToMap();if(z===player.zone)return;clearMove();destination(player,z,4,'移動')};$('areas').innerHTML=zones.map((z,i)=>`<button data-z="${i}">${z}</button>`).join('');$('areas').onclick=e=>{if(e.target.dataset.z!==undefined){visit(+e.target.dataset.z);returnToMap()}};
+function visit(z){finishWalk();if(townArt&&room.open){sleepUntil=0;room.close()}noticeUntil=0;player.gateOffset=undefined;navZone=z;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.targetZone=undefined;if(area!==z)playKingdomEffect('travel');area=z;player.zone=z;[player.x,player.y]=spawn(z);player.path=[];player.inside=false;player.nextAction=null;player.remaining=0;player.action='自由行動'}$('travel').innerHTML=zones.map((z,i)=>`<option value="${i}">${z}</option>`).join('');$('go').onclick=()=>{let z=+$('travel').value;returnToMap();if(z===player.zone)return;clearMove();destination(player,z,4,'移動')};$('areas').innerHTML=zones.map((z,i)=>`<button data-z="${i}">${z}</button>`).join('');$('areas').onclick=e=>{if(e.target.dataset.z!==undefined){visit(+e.target.dataset.z);returnToMap()}};
 // 観察用。対象の生活や位置を変えず、主人公だけを空いている場所へ移す。
 let visitWatchTarget=null;
 function refreshVisitWatch(){
@@ -1720,6 +1924,7 @@ function crossOnFoot(dx,dy,k){
   const [u,v]=gateLane(to,from,player,offset);
   joy.crossed=true;
   player.zone=area=navZone=to;
+  playKingdomEffect('travel');
   player.x=u;player.y=v;
   // 新しいエリアの内側に向け、出口に立つ住民と重なるのを避ける。
   const [a,b]=gatePoint(to,from);
@@ -2557,6 +2762,7 @@ function enterMarketTogether(){
     return;
   }
   area=navZone=MARKET;
+  playKingdomEffect('travel');
   for(const [i,p] of [player,n].entries()){
     p.zone=MARKET;
     [p.x,p.y]=entries[i];
@@ -2951,6 +3157,7 @@ function startConversation(n){
   $('toMeal').textContent='食堂で一緒に食事（各'+market.prices[0]+'）';
   $('walkChoices').hidden=true;
   conversation.showModal();
+  playKingdomEffect('talk');
   return true;
 }
 
@@ -2967,6 +3174,7 @@ $('conversationTopics').onclick=e=>{
   for(const item of $('conversationTopics').children)item.classList.toggle('current',item===button);
   countConversation(state);
   const topic=button.dataset.topic;
+  playKingdomEffect('choice');
   let reply;
   if(topic==='familyHeard'){
     reply=n.familyHeard.reply;
