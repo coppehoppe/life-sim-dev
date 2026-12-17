@@ -2101,6 +2101,21 @@ function rememberTalk(n,topic){
   };
 }
 
+function recallActivityReply(n){
+  const memory=n.lastActivityReply;
+  if(!townArt||!memory||memory.talk!==n.lastTalk)return '';
+  const {action,zone,care}=memory;
+  const subject=action==='仕事'?zones[zone]+'の仕事':{
+    '学校':'校舎での授業','実習':'実習棟での練習','菜園の手入れ':'実習菜園の手入れ',
+    '遊び':'校庭で遊んだ','中庭で交流':'中庭でおしゃべりした','ひと休み':'学校のベンチで休んだ'
+  }[action];
+  const story=subject+(['仕事','学校','実習','菜園の手入れ'].includes(action)?'の話':'話');
+  if(!care)return story+'、「もっと聞かせて」って、うれしかった。';
+  if(action==='仕事')return story+'、「おつかれさま」って、うれしかった。';
+  const question=action==='ひと休み'?'ゆっくりできた？':'楽しかった？';
+  return story+'、「'+question+'」って聞いてくれたね。';
+}
+
 function recallTalk(n){
   const old=n.lastTalk;
   if(!old)return '';
@@ -2116,12 +2131,16 @@ function recallTalk(n){
       if(now&&before!==now)return 'この前は'+(before?before.name:'学校')+'の話をしたね。今は'+now.name+'にいるよ。';
       if((n.schoolVisits||0)>old.schoolVisits)return '学校の話、覚えてる？　あのあとも学校で過ごしたよ。';
       if(n.targetZone===SCHOOL&&n.zone!==SCHOOL)return '前に話した学校に、今から行くところだよ。';
+      const activityReply=recallActivityReply(n);
+      if(activityReply)return activityReply;
       return before?'この前は'+before.name+'の話をしたね。今は'+here+'にいるよ。':'この前も学校の話をしたね。'+reunion;
     }
     if(n.job!==old.job)return 'この前は'+jobs[old.job]+'の仕事の話をしたね。';
     const product=productNames[n.job],sent=n.workPoints-old.workPoints;
     if(sent>0)return 'あのあと、'+product+'を'+sent+'個納めたよ。';
     if(n.cargo>old.cargo)return 'この前より'+product+'が増えたよ。今は'+n.cargo+'個あるんだ。';
+    const activityReply=recallActivityReply(n);
+    if(activityReply)return activityReply;
     if(n.cargo>0)return '前に話した'+product+'、今は'+n.cargo+'個持ってるよ。';
     return 'この前は'+jobs[n.job]+'の仕事の話をしたね。'+reunion;
   }
@@ -2316,6 +2335,7 @@ function answerActivity(care){
   $('activityChoices').hidden=true;
   if(!homeActivity(n))return;
   const {action,zone}=n.lastActivity;
+  n.lastActivityReply={talk:n.lastTalk,action,zone,care};
   let reply;
   if(action==='仕事'){
     const detail=[
