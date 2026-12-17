@@ -170,6 +170,17 @@ p{line-height:1.65}
   }
 }
 #residents #status{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
+#outsideMark:not([hidden]){
+  display:block;width:fit-content;margin:1px auto 0;padding:1px 8px;
+  color:#523b28;background:#f8dfac;border-radius:8px;font-size:12px;line-height:1.2}
+#visitWatch:not([hidden]){
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  gap:6px;margin:8px 0;padding:8px 10px;border-radius:10px;background:#e5ebdc}
+#visitStatus{color:#214d40;overflow-wrap:anywhere;text-wrap:pretty}
+#visitWatch:has(#revisit:not([hidden])){background:#f8ebcf}
+#visitWatch:has(#revisit:not([hidden])) #visitStatus{grid-column:1/-1;color:#523b28}
+#revisit{background:#214d40;color:#fff8e8}
+#revisit:active{background:#356451}
 #heardTalks,#recentTalks,#residentFamily{margin:10px 0 14px}
 #heardTalks h3,#recentTalks h3,#familyTitle{margin:0 0 5px;font-size:14px;color:#214d40}
 #heardTalks h3{display:flex;align-items:center;justify-content:space-between}
@@ -222,9 +233,15 @@ p{line-height:1.65}
 </div>
 <nav id="shortcuts" aria-label="画面移動">
 <button data-view="home">地図</button><button data-view="routes">移動先</button>
-<button data-view="residents">住民</button><button data-view="guildScores">成績</button>
+<button data-view="residents">住民<span id="outsideMark" hidden>屋外</span></button><button data-view="guildScores">成績</button>
 <button data-view="options">設定</button></nav>
-<div class="panel" id="residents"><h2>住民と暮らし</h2><p id="status"></p><p id="meetingNote"></p>
+<div class="panel" id="residents"><h2>住民と暮らし</h2>
+<div id="visitWatch" hidden>
+  <span id="visitStatus" role="status"></span>
+  <button id="revisit" hidden>会いに行く</button>
+  <button id="cancelWatch">解除</button>
+</div>
+<p id="status"></p><p id="meetingNote"></p>
 <div id="residentSearch" role="search" hidden>
   <label for="residentQuery">名前で探す</label>
   <span id="searchCount" role="status"></span>
@@ -1526,6 +1543,7 @@ if(townArt){
 
 function draw(){
 if(visitFocus)validateVisitFocus();
+if(visitWatchTarget)refreshVisitWatch();
 if(recentResidents.length)refreshRecentLocations();
 if(searchRows.length)refreshRecentLocations(searchRows);
 if(heardRows.length)refreshHeardList();
@@ -1588,6 +1606,34 @@ if(n.stall>1.2&&!n.detour){let avoid=reserveDetour(n,goal,local);if(avoid){n.det
 }
 function visit(z){finishWalk();if(townArt&&room.open){sleepUntil=0;room.close()}noticeUntil=0;player.gateOffset=undefined;navZone=z;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.targetZone=undefined;area=z;player.zone=z;[player.x,player.y]=spawn(z);player.path=[];player.inside=false;player.nextAction=null;player.remaining=0;player.action='自由行動'}$('travel').innerHTML=zones.map((z,i)=>`<option value="${i}">${z}</option>`).join('');$('go').onclick=()=>{let z=+$('travel').value;returnToMap();if(z===player.zone)return;clearMove();destination(player,z,4,'移動')};$('areas').innerHTML=zones.map((z,i)=>`<button data-z="${i}">${z}</button>`).join('');$('areas').onclick=e=>{if(e.target.dataset.z!==undefined){visit(+e.target.dataset.z);returnToMap()}};
 // 観察用。対象の生活や位置を変えず、主人公だけを空いている場所へ移す。
+let visitWatchTarget=null;
+function refreshVisitWatch(){
+  const n=visitWatchTarget;
+  const available=!!n&&!n.inside&&!n.queued;
+  if($('visitWatch').hidden!==!n)$('visitWatch').hidden=!n;
+  if($('outsideMark').hidden!==!available)$('outsideMark').hidden=!available;
+  if($('revisit').hidden!==!available)$('revisit').hidden=!available;
+  const status=!n?'':n.queued?'移動待ち':n.inside?'屋内にいます':'屋外にいます';
+  const text=n?n.name+'｜'+zones[n.zone]+'・'+status:'';
+  if($('visitStatus').textContent!==text)$('visitStatus').textContent=text;
+  if(n&&Number(watch.value)===n.id&&$('followNote').textContent){
+    const note=n.name+'｜'+status;
+    if($('followNote').textContent!==note)$('followNote').textContent=note;
+  }
+}
+if(townArt){
+  $('cancelWatch').onclick=()=>{
+    if(visitWatchTarget?.id===Number(watch.value))$('followNote').textContent='';
+    visitWatchTarget=null;
+    refreshVisitWatch();
+  };
+  $('revisit').onclick=()=>{
+    const n=visitWatchTarget;
+    if(!n||n.inside||n.queued){refreshVisitWatch();return}
+    selectResident(n);
+    $('follow').click();
+  };
+}
 $('follow').onclick=()=>{
   refreshResidentFamily();
   const target=people[Number(watch.value)];
@@ -1613,7 +1659,12 @@ $('follow').onclick=()=>{
   if(found){[player.x,player.y]=chosen;face(player,target)}
   const note=target.queued?'移動待ち':target.inside?'屋内にいます':found?'近くに移動しました':'エリア入口に移動しました';
   $('followNote').textContent=target.name+'｜'+note;
-  announce(target.name+'｜'+note);
+  if(townArt){
+    visitWatchTarget=target.inside||target.queued?target:null;
+    refreshVisitWatch();
+  }
+  const arrival=townArt&&visitWatchTarget?(target.queued?'訪問時は移動待ち':'訪問時は屋内'):note;
+  announce(target.name+'｜'+arrival);
   if(preferTarget&&found&&distanceToHero(target)<=62)
     visitFocus={target,x:player.x,y:player.y};
   returnToMap();
