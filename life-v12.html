@@ -166,8 +166,8 @@ p{line-height:1.65}
   }
 }
 #residents #status{text-wrap:balance;word-break:keep-all;overflow-wrap:anywhere}
-#recentTalks{margin:10px 0 14px}
-#recentTalks h3{margin:0 0 5px;font-size:14px;color:#214d40}
+#recentTalks,#residentFamily{margin:10px 0 14px}
+#recentTalks h3,#familyTitle{margin:0 0 5px;font-size:14px;color:#214d40}
 #residentSearch:not([hidden]){
   display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 6px;margin:10px 0}
 #residentSearch label{font-weight:700;color:#214d40}
@@ -178,14 +178,14 @@ p{line-height:1.65}
 #searchResults:empty{display:none}
 #searchResults:not(:empty){grid-column:1/-1;overflow-y:auto;max-height:min(246px,35dvh);
   scrollbar-color:#879e8c #e5ebdc;scrollbar-width:thin}
-#recentList,#searchResults:not(:empty){display:grid;gap:4px}
-:is(#recentList,#searchResults) button[data-resident]{
+#recentList,#familyList,#searchResults:not(:empty){display:grid;gap:4px}
+:is(#recentList,#familyList,#searchResults) button[data-resident]{
   display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;
   align-items:center;min-height:46px;padding:4px 10px;
   text-align:left;line-height:1.35;overflow-wrap:anywhere}
-:is(#recentList,#searchResults) .person{font-size:14px}
-:is(#recentList,#searchResults) .where{grid-column:1;font-size:13px;font-weight:400;color:#4d574b}
-:is(#recentList,#searchResults) .go{grid-area:1/2/3/3;font-size:13px;padding-left:10px;border-left:1px solid #c6c4ac}
+:is(#recentList,#familyList,#searchResults) .person{font-size:14px}
+:is(#recentList,#familyList,#searchResults) .where{grid-column:1;font-size:13px;font-weight:400;color:#4d574b}
+:is(#recentList,#familyList,#searchResults) .go{grid-area:1/2/3/3;font-size:13px;padding-left:10px;border-left:1px solid #c6c4ac}
 #meetingMemory{margin:8px 0;padding:8px 10px;background:#f8ebcf;border-radius:8px;color:#523b28}
 #meetingMemory header{justify-content:space-between;color:#70532f;font-size:12px}
 #memoryText{display:block;margin-top:2px;line-height:1.5;overflow-wrap:anywhere}
@@ -228,7 +228,12 @@ p{line-height:1.65}
   <h3>最近話した人</h3>
   <div id="recentList"></div>
 </div>
-<section><label>住民 <select id="watch"></select></label><button id="follow">住民の場所へ</button><span id="followNote" role="status"></span></section><div id="meetingMemory" hidden>
+<section><label>住民 <select id="watch"></select></label><button id="follow">住民の場所へ</button><span id="followNote" role="status"></span></section>
+<div id="residentFamily" hidden>
+  <h3 id="familyTitle">家族</h3>
+  <div id="familyList"></div>
+</div>
+<div id="meetingMemory" hidden>
   <header><strong>最近の待ち合わせ</strong><span id="memoryDate"></span></header>
   <span id="memoryText"></span>
 </div>
@@ -1510,6 +1515,7 @@ function draw(){
 if(visitFocus)validateVisitFocus();
 if(recentResidents.length)refreshRecentLocations();
 if(searchRows.length)refreshRecentLocations(searchRows);
+refreshResidentFamily();
 if($('routes').open)showSchoolGuide();
 if(guildScores.open&&shownDeliveries!==market.delivered[shownJob])renderGuild();
 navZone=area;const actionText=player.nextAction==='移動'&&player.targetZone!=null
@@ -1569,6 +1575,7 @@ if(n.stall>1.2&&!n.detour){let avoid=reserveDetour(n,goal,local);if(avoid){n.det
 function visit(z){finishWalk();if(townArt&&room.open){sleepUntil=0;room.close()}noticeUntil=0;player.gateOffset=undefined;navZone=z;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.targetZone=undefined;area=z;player.zone=z;[player.x,player.y]=spawn(z);player.path=[];player.inside=false;player.nextAction=null;player.remaining=0;player.action='自由行動'}$('travel').innerHTML=zones.map((z,i)=>`<option value="${i}">${z}</option>`).join('');$('go').onclick=()=>{let z=+$('travel').value;returnToMap();if(z===player.zone)return;clearMove();destination(player,z,4,'移動')};$('areas').innerHTML=zones.map((z,i)=>`<button data-z="${i}">${z}</button>`).join('');$('areas').onclick=e=>{if(e.target.dataset.z!==undefined){visit(+e.target.dataset.z);returnToMap()}};
 // 観察用。対象の生活や位置を変えず、主人公だけを空いている場所へ移す。
 $('follow').onclick=()=>{
+  refreshResidentFamily();
   const target=people[Number(watch.value)];
   if(target.player){$('followNote').textContent='主人公を選択中です';return}
   visit(target.zone);
@@ -1597,7 +1604,7 @@ $('follow').onclick=()=>{
     visitFocus={target,x:player.x,y:player.y};
   returnToMap();
 };
-watch.onchange=()=>{$('followNote').textContent=''};
+watch.onchange=()=>{$('followNote').textContent='';refreshResidentFamily()};
 let joy=null;function canvasPoint(e){let r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*400/r.width,y:(e.clientY-r.top)*cv.height/r.height}}function clearMove(){visitFocus=null;finishWalk();if(townArt&&room.open){sleepUntil=0;room.close()}player.gateOffset=undefined;navZone=player.zone;player.routeRetry=null;player.endpoint=null;player.waterTarget=null;releaseLock(player);player.detour=null;player.path=[];player.targetZone=undefined;player.nextAction=null;player.remaining=0;player.inside=false;player.action='自由行動'}
 function returnToMap(){window.scrollTo(0,0)}
 $('shortcuts').onclick=e=>{
@@ -1855,6 +1862,7 @@ function showNeighbors(local){
 }
 function selectResident(n){
   watch.value=n.id;
+  refreshResidentFamily();
   $('followNote').textContent='';
 }
 $('call').onclick=()=>{
@@ -1867,11 +1875,14 @@ $('call').onclick=()=>{
 const conversation=$('conversation');
 let conversationState=null;
 
-function familyStory(n,requestedId=null){
-  const family=people.filter(o=>o!==n&&(
+function familyMembers(n){
+  return people.filter(o=>o!==n&&(
     n.parentIds.includes(o.id)||o.parentIds.includes(n.id)||
     (n.spouseId===o.id&&o.spouseId===n.id)
   ));
+}
+function familyStory(n,requestedId=null){
+  const family=familyMembers(n);
   if(!family.length)return null;
   const relative=requestedId===null
     ?family.find(o=>o.id!==n.lastFamilyId)||family[0]
@@ -2051,7 +2062,7 @@ function refreshRecentLocations(rows=recentResidents){
     if(row.where.textContent!==location)row.where.textContent=location;
   }
 }
-function residentRow(n,beforeVisit){
+function residentRow(n,beforeVisit,name=n.name){
   const button=document.createElement('button');
   button.type='button';
   button.dataset.resident=n.id;
@@ -2062,7 +2073,7 @@ function residentRow(n,beforeVisit){
     button.append(span);
     return span;
   }
-  label('person',n.name);
+  label('person',name);
   const row={resident:n,button,where:label('where','')};
   label('go','場所へ');
   button.onclick=()=>{
@@ -2071,6 +2082,24 @@ function residentRow(n,beforeVisit){
     $('follow').click();
   };
   return row;
+}
+let familyOwner=null,familyRows=[];
+function refreshResidentFamily(){
+  if(!townArt)return;
+  const owner=people[Number(watch.value)||0];
+  if(owner!==familyOwner){
+    familyOwner=owner;
+    const relatives=familyMembers(owner);
+    $('residentFamily').hidden=!relatives.length;
+    $('familyTitle').textContent=relatives.length?owner.name+'の家族':'';
+    familyRows=relatives.map(relative=>{
+      const role=relative.parentIds.includes(owner.id)?'子':
+        owner.parentIds.includes(relative.id)?(relative.g?'母':'父'):(relative.g?'妻':'夫');
+      return residentRow(relative,null,role+'　'+relative.name);
+    });
+    $('familyList').replaceChildren(...familyRows.map(row=>row.button));
+  }
+  refreshRecentLocations(familyRows);
 }
 function rememberResident(n){
   const index=recentResidents.findIndex(row=>row.resident.id===n.id);
