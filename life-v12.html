@@ -625,6 +625,9 @@ if(!n.player){n.entryFrom=previous;n.inside=true;n.queued=true;n.releaseAt=elaps
 if(n.child&&n.zone===SCHOOL&&schoolActivities[n.action]){
   n.schoolVisits=(n.schoolVisits||0)+1;
   n.schoolDay=Math.floor(elapsed/600);
+  if(townArt)n.lastActivity={day:n.schoolDay,action:n.action,zone:n.zone};
+}else if(townArt&&!n.player&&!n.child&&n.action==='仕事'&&n.zone===workZones[n.job]){
+  n.lastActivity={day:Math.floor(elapsed/600),action:n.action,zone:n.zone};
 }
 if(n.action==='交流')n.lastSocial=elapsed;if(n.action==='飲水')n.waterTarget=null;n.nextAction=null;n.remaining=n.action==='移動'?0:n.action==='飲水'?4:n.action==='交流'?socialDuration(n):n.action==='散策'?1+rand(3):10+rand(15);n.inside=!n.player&&indoorAct(n.action)&&facility(n).type==='建物';if(townArt&&n.player&&n.zone===n.home&&['休息','自宅'].includes(n.action)){
   if(n.action==='自宅')n.remaining=0;
@@ -1946,6 +1949,21 @@ function familyMembers(n){
     (n.spouseId===o.id&&o.spouseId===n.id)
   ));
 }
+// 居住区まで戻った本人の当日の記録。入室したかどうかは問わない。
+function homeActivity(n,reported=false){
+  const last=n.lastActivity;
+  if(!townArt||!last||n.zone!==n.home||n.queued||last.day!==Math.floor(elapsed/600))return '';
+  const story=last.action==='仕事'?zones[last.zone]+'で仕事をした':{
+    '学校':'校舎で授業を受けた',
+    '実習':'実習棟で練習した',
+    '菜園の手入れ':'実習菜園を手入れした',
+    '遊び':'校庭で遊んできた',
+    '中庭で交流':'中庭でおしゃべりした',
+    'ひと休み':'学校のベンチで休んだ'
+  }[last.action];
+  return story?'今日は'+story+(reported?'んだって。':'んだ。'):'';
+}
+
 function familyStory(n,requestedId=null){
   const family=familyMembers(n);
   if(!family.length)return null;
@@ -1954,8 +1972,10 @@ function familyStory(n,requestedId=null){
     :family.find(o=>o.id===requestedId);
   if(!relative)return null;
   const {id,name,g,job,action}=relative;
+  const today=homeActivity(relative,true);
   if(relative.parentIds.includes(n.id)){
     const start='うちの子の'+name+'、';
+    if(today)return {id,text:start+today};
     if(relative.schoolDay===Math.floor(elapsed/600)){
       const activity=relative.zone===SCHOOL&&schoolActivities[action];
       if(activity){
@@ -1980,6 +2000,7 @@ function familyStory(n,requestedId=null){
   if(action==='仕事')return {id,text:start+'今、'+zones[relative.zone]+'で仕事中だよ。'+
     (n.child?'帰ってきたら、今日の話をしたいな。':'帰ったらお疲れさまって言いたいな。')};
   if(action==='訓練')return {id,text:start+'今、'+zones[relative.zone]+'で訓練してるよ。'};
+  if(today)return {id,text:start+today};
   if(action==='休息'&&relative.zone===relative.home)
     return {id,text:start+'今、家で休んでるよ。'};
   if(relative.workPoints>0)
@@ -1990,6 +2011,8 @@ function familyStory(n,requestedId=null){
 // 家族に聞いた時点の話を残す。本人が移動しても、話題を現在の場所に置き換えない。
 function heardReply(source,n){
   const intro=source.name+'から聞いたの？　';
+  const today=homeActivity(n);
+  if(today)return intro+'うん、'+today;
   if(n.parentIds.includes(source.id)){
     if(n.schoolDay===Math.floor(elapsed/600)){
       const scene=n.zone===SCHOOL&&schoolActivities[n.action];
@@ -2022,6 +2045,8 @@ function conversationReply(n,topic,prior){
     return hello+'。'+n.name+'です。'+(n.social>=65?'気軽に声をかけてね！':'どうぞよろしく。');
   }
   if(topic==='work'){
+    const today=homeActivity(n);
+    if(today)return today;
     if(n.child&&n.zone===SCHOOL){
       const story={
         '菜園の手入れ':'菜園の土をそっとよけたら、小さな芽が出てたんだ。明日はどれくらい伸びるかな。',
