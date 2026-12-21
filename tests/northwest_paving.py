@@ -20,8 +20,17 @@ with sync_playwright() as pw:
         visit(z); draw();
         const pixels=streetLayer.getContext('2d').getImageData(0,0,MW,MH).data;
         const gate=code=>gatePoint(z,lookup(code));
+        const branches=()=>{
+          const gates=MAPS[z].exits.map(e=>gate(e.to));
+          const [x,y]=roadsideWell(z).drink;
+          const water=[x-28,x,x+28].map(u=>[u,y]);
+          return [-80,-64,0,64,80].flatMap(offset=>{
+            const lanes=gates.map(([u,v])=>v===20||v===MH-20?[u+offset,v]:[u,v+offset]);
+            return lanes.flatMap((start,i)=>[...lanes.slice(i+1),...water].map(end=>[start,end]));
+          });
+        };
         const pairs=id==='NWH1'?fs.filter(f=>f.type==='建物').map(f=>[point(f),gate('NWR')]):
-          id==='NWR'?[[gate('NWH1'),gate('NWW')]]:
+          id==='NWR'?branches():
           id==='NWW'?[[gate('NWR'),gate('F1')],[gate('F1'),point(fs[0])]]:
           farmSlots.map(slot=>[gate('NWW'),slot]);
         for(const pair of pairs)for(const reverse of [false,true]){
@@ -32,22 +41,23 @@ with sync_playwright() as pw:
           // A fixed destination avoids the allocator choosing a different free bed.
           route(n,nearest(...end));
           if(!n.path.length)throw Error('no route '+id);
-          let [x,y]=start;
+          let [x,y]=start,miss=null;
           for(const [a,b] of n.path){
             if(!clearSegment(x,y,a,b))throw Error('blocked '+id);
             const len=Math.max(1,Math.ceil(Math.hypot(a-x,b-y)/6));
             for(let j=0;j<len;j++){
               const u=Math.round(x+(a-x)*j/len),v=Math.round(y+(b-y)*j/len);
               if(id==='F1'&&v<=470)continue;
-              if(!pixels[(v*MW+u)*4+3])misses.push([id,u,v]);
+              if(!pixels[(v*MW+u)*4+3])miss??=[id,start,end,u,v];
             }
             x=a;y=b;
           }
           if(x!==end[0]||y!==end[1])throw Error('incomplete '+id);
+          if(miss)misses.push(miss);
           routes++;
         }
       }
-      return {routes,misses:misses.slice(0,10)};
+      return {routes,misses};
     }""")
     print(result)
-    assert result=={'routes':36,'misses':[]}
+    assert result=={'routes':1054,'misses':[]}

@@ -1031,24 +1031,44 @@ function ruralWaypoints(n,end){
     return u!==a||v!==b;
   });
 }
+// Cross streets meet the north-south avenue. The well has its own short spur.
+const westRows=[220,660,1100];
+function westApproach(x,y){
+  if(y<110||y>1210){
+    const edge=y<110?Math.max(y,60):Math.min(y,1260);
+    const lane=x<340?160:x<700?520:880;
+    return [[x,edge],[lane,edge],[lane,y<110?220:1100]];
+  }
+  if(y>=410&&y<=450&&x>=320&&x<=520)return [[x,420],[520,420]];
+  if(Math.abs(x-520)<=56)return [[520,y]];
+  if(Math.abs(x-160)<=56&&y>=660&&y<=1100)return [[160,y]];
+  if(Math.abs(x-795)<=56&&y>=500&&y<660)return [[795,y],[795,660]];
+  const row=westRows.reduce((a,b)=>Math.abs(y-a)<=Math.abs(y-b)?a:b);
+  const lane=clamp(x,60,MW-60);
+  return [[lane,y],[lane,row]];
+}
+function westRoute(n,end){
+  if(Math.hypot(n.x-end[0],n.y-end[1])<100&&Math.min(n.y,end[1])>=60&&
+     clearSegment(n.x,n.y,...end))return [end];
+  const start=westApproach(n.x,n.y),finish=westApproach(...end);
+  // Resume an interrupted trip from the connector without cutting across the verge.
+  const [sx,sy]=start.at(-1),[a,b]=finish.at(-1);
+  if(sx===160&&sy>660&&sy<1100&&a!==160)start.push([160,b<=880?660:1100]);
+  const [x,y]=start.at(-1);
+  const trunk=Math.min(y,b)>=660&&Math.max(x,a)<=160?160:520;
+  const turns=y===b?[]:[[trunk,y],[trunk,b]];
+  return [...start,...turns,...finish.reverse(),end].filter(([u,v],i,path)=>{
+    const [px,py]=i?path[i-1]:[n.x,n.y];
+    return u!==px||v!==py;
+  });
+}
 function route(n,k){navZone=n.zone;releaseLock(n);n.inside=false;n.path=[];n.walking=true;n.blocked=0;n.stall=0;n.detour=null;n.endpoint=null;let p=bfs(nearest(n.x,n.y),k,n).map(i=>{let [x,y]=nodes[i],id=people.indexOf(n);return [x+(id%5-2)*6,y+(Math.floor(id/5)%5-2)*6]});if(n.targetZone!==undefined&&n.zone!==n.targetZone){n.endpoint=portal(n);p.push(n.endpoint)}else if(n.zone===FARM&&n.nextAction==='仕事'){
     n.endpoint=farmDestination(n);
   }else if(n.player&&n.zone===MARKET&&n.nextAction==='移動'&&k===1){
     n.endpoint=[333,285];
   }else if(indoorAct(n.nextAction)||['遊び','納品'].includes(n.nextAction)||(n.zone===SCHOOL&&schoolActivities[n.nextAction])){n.endpoint=door(n);p.push(n.endpoint)}else if(n.nextAction==='飲水'){n.endpoint=n.waterTarget||waterSpot(n);p.push(n.endpoint)}else if(!n.player&&n.nextAction==='交流'){p.push(socialSpot(n,k))}if(n.endpoint)p=[n.endpoint];else if(!walkable(...p[p.length-1]))p=[spawn(n.zone)];
-if(n.endpoint&&MAPS[n.zone].id==='NWR'&&n.x<=210&&n.endpoint[0]===20&&
-   Math.min(n.y,n.endpoint[1])>=580&&Math.abs(n.y-n.endpoint[1])>260){
-  // The two western branches join inside the street, away from the gate hit areas.
-  const west=y=>y<880?660:1100;
-  const join=Math.max(70,n.x);
-  p=[[join,n.y],[join,west(n.y)],[160,west(n.y)],[160,west(n.endpoint[1])],
-     [70,west(n.endpoint[1])],[70,n.endpoint[1]],n.endpoint];
- }else if(n.endpoint&&MAPS[n.zone].id==='NWR'&&n.y>=1000&&
-    ((n.x<=210&&n.endpoint[1]===MH-20&&n.endpoint[0]>790)||
-     (n.x>790&&n.endpoint[0]===20&&n.endpoint[1]>=1020))){
-  const [ex,ey]=n.endpoint;
-  p=n.x<=210?[[70,n.y],[70,1100],[880,1100],[880,1240],[ex,1240],n.endpoint]:
-    [[n.x,1240],[880,1240],[880,1100],[70,1100],[70,ey],n.endpoint];
+if(n.endpoint&&MAPS[n.zone].id==='NWR'){
+  p=westRoute(n,n.endpoint);
 }else if(n.endpoint&&(n.zone===FARM||['NWW','NWH1'].includes(MAPS[n.zone].id))){
   p=ruralWaypoints(n,n.endpoint);
 }else if(!n.player){
@@ -1271,6 +1291,15 @@ function drawStreets(z){
       line(222,305,222,286);line(770,305,770,251);
       line(795,660,795,591);line(210,660,210,525);
       line(376,660,376,560);line(520,848,670,848);
+    }else if(m.id==='NWR'){
+      for(const y of westRows)line(0,y,MW,y);
+      line(520,0,520,MH);
+      for(const x of [160,880]){
+        line(x,0,x,220);
+        line(x,x===160?660:1100,x,MH);
+      }
+      line(327,420,520,420);
+      line(795,660,795,508);
     }else if(square){
       for(const x of XS)line(x,20,x,MH-20);
       for(const y of YS)line(160,y,880,y);
@@ -1283,9 +1312,6 @@ function drawStreets(z){
       navZone=z;
       try{
         const center=spawn(z);
-        if(m.id==='NWR'){
-          line(0,660,520,660);line(0,1100,880,1100);line(160,660,160,1100);line(880,1100,880,MH);
-        }
         const approach=(x,y)=>{
           ways.moveTo(x,y);
           for(const [a,b] of safePath(x,y,...center))ways.lineTo(a,b);
@@ -1308,6 +1334,20 @@ function drawStreets(z){
       if(x===20||x===MW-20)line(x===20?0:MW,y,x===20?60:MW-60,y);
       else if(y===20)line(x,0,x,topGateDepth(z,x));
       else line(x,MH,x,MH-60);
+    }
+    if(m.id==='NWR'){
+      // Flare the first 60px of each threshold to cover the full selectable lane.
+      const mouths=new Path2D();
+      for(const to of links[z]){
+        const [x,y]=gatePoint(z,to);
+        mouths.moveTo(x===20?0:x===MW-20?MW:x,y===20?0:y===MH-20?MH:y);
+        mouths.lineTo(clamp(x,72,MW-72),clamp(y,72,MH-72));
+      }
+      g.lineCap='butt';
+      stroke(mouths,172,'#998d72');
+      stroke(mouths,168,'#f6e7c8');
+      stroke(mouths,160,paving);
+      g.lineCap='round';
     }
     stroke(ways,width+12,'#998d72');
     stroke(ways,width+9,'#f6e7c8');
