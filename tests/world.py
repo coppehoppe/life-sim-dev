@@ -25,7 +25,13 @@ with sync_playwright() as pw:
     assert run("""areas=>MAPS.length===60 && areas.every(a=>{
       const z=lookup(a.id),m=MAPS[z];
       if(!m||m.name!==a.name||a.facilities.length!==m.facilities.length)return false;
+      const gates=links[z].map(to=>gatePoint(z,to));
+      if(new Set(gates.map(String)).size!==gates.length)return false;
+      if(!a.exits.every(e=>!e.placed||String(gatePoint(z,lookup(e.to)))===String([e.x,e.y])))return false;
+      const well=roadsideWell(z);
+      if(well&&!m.facilities.every((f,i)=>['id','x','y','w','h'].every(k=>a.facilities[i][k]===f[k])))return false;
       navZone=z;
+      if(well&&!a.facilities.some(f=>['id','name','x','y','w','h'].every(k=>f[k]===well[k])))return false;
       const start=spawn(z);
       return wellsFor(z).length>0 && walkable(...start) &&
         MAPS.every((_,i)=>zonePath(z,i).length>0) &&

@@ -61,7 +61,7 @@ with sync_playwright() as pw:
           window.pair=[meeting.a,meeting.b];
           window.bond=()=>social(...pair);
           return pair.every(n=>opening.includes(n)&&n!==lina)&&
-            pair.map(n=>n.name).sort().join()==='エリシア・15,ノア・17'&&
+            pair.map(n=>n.id).sort().join()==='169,196'&&
             ['噴水','ベンチ'].includes(meeting.f.name)&&elapsed>=1;
         }""")
         return run("bond()")
@@ -139,8 +139,8 @@ with sync_playwright() as pw:
 
     load()
     run("""()=>{
-      const noah=opening.find(n=>n.name==='ノア・17');
-      const elicia=opening.find(n=>n.name==='エリシア・15');
+      const noah=opening.find(n=>n.id===196);
+      const elicia=opening.find(n=>n.id===169);
       Object.assign(noah,{x:700,y:463});
       Object.assign(elicia,{x:879,y:537});
     }""")

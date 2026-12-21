@@ -20,6 +20,12 @@ with sync_playwright() as pw:
     # Observe the real signal sent to Chromium's destination, without replacing
     # the Web Audio clock, oscillators, envelopes or gain controls.
     page.add_init_script("""(()=>{
+      window.bass=[];
+      const start=OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start=function(at){
+        if(this.frequency.value<150)bass.push(Math.round(69+12*Math.log2(this.frequency.value/440)));
+        return start.call(this,at);
+      };
       window.probes=[];
       window.audioContexts=[];
       if(location.search.includes('noStorage')){
@@ -136,6 +142,17 @@ with sync_playwright() as pw:
     run("resetPeaks();visit(0)")
     signal("music only")
     assert run("probes[1].peak===0&&probes[0].peak>0")
+    # Observe the bass of each scheduled downbeat, with travel sounds disabled.
+    run("bass.length=0;visit(FARM)")
+    page.wait_for_function("bass.length>=1")
+    assert run("bass[0]===36")
+    run("visit(lookup('NWW'))")
+    page.wait_for_function("bass.length>=3")
+    assert run("bass[1]===43&&bass[2]===45")
+    run("bass.length=0;visit(0)")
+    page.wait_for_function("bass.length>=1")
+    assert run("bass[0]===43&&audioContexts.length===1")
+    signal("fields and return")
     tap("#muteSound")
     silence()
     assert page.get_attribute("#muteSound","aria-pressed")=="true"

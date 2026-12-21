@@ -70,21 +70,24 @@ with sync_playwright() as pw:
                           .map(n=>[n.id,n.name])""")
         assert len(lina)>1
         ids=[i for i,name in lina]
-        matches=[i for i,name in lina if name=="リーナ・1"]+[i for i,name in lina if name.startswith("リーナ・1") and name!="リーナ・1"]
-        assert len(matches)>1
-        check("１",run("people.filter(n=>!n.player&&n.name.includes('1')).map(n=>n.id)"))
+        full=lina[0][1]
+        surname=full.split("・")[1]
+        matches=[lina[0][0]]
+        check("１",[])
+        check("・",[],True)
+        check("ル",run("people.filter(n=>!n.player&&n.name.includes('ル')).map(n=>n.id)"))
         assert run("()=>{const list=$('searchResults');list.scrollTop=list.scrollHeight;return list.scrollTop>0}")
         check("りーな",ids)
         assert run("$('searchResults').scrollTop===0")
-        check("ﾘｰﾅ･１",matches)
-        check(" り　ー ナ· 1",matches)
+        check("ﾘｰﾅ･"+surname,matches)
+        check(" り　ー ナ· "+surname,matches)
         check("ーナ",run("people.filter(n=>!n.player&&n.name.includes('ーナ')).map(n=>n.id)"))
         tap("#clearSearch")
         cleared()
         assert run("+watch.value")==watched
         # Ignore partial input until the Japanese input method commits.
         field.dispatch_event("compositionstart")
-        field.fill("りーな１")
+        field.fill("りーな"+surname)
         assert page.locator(rows).count()==0
         field.dispatch_event("compositionend")
         assert page.locator(rows).count()==len(matches)
@@ -92,7 +95,7 @@ with sync_playwright() as pw:
         target=matches[0]
         assert target!=watched
         first=page.locator(rows).first
-        assert first.locator("span.person").inner_text()=="リーナ・1"
+        assert first.locator("span.person").inner_text()==full
         assert first.locator("span.go").inner_text()=="場所へ"
         for status,inside,queued,z in [("屋内",True,False,1),("移動待ち",True,True,2),("屋外",False,False,29)]:
             location=run("""([id,inside,queued,z])=>{
@@ -119,7 +122,7 @@ with sync_playwright() as pw:
         assert run("()=>[...$('recentList').children].map(b=>+b.dataset.resident)")==recent
         run("player.chatCooldown=0;draw()")
         tap("#talk")
-        assert page.inner_text("#conversationName")=="リーナ・1"
+        assert page.inner_text("#conversationName")==full
         tap("#conversationClose")
         assert run("()=>[...$('recentList').children].map(b=>+b.dataset.resident)")==recent
         print(w,h,"239 residents, search, visit, history PASS")

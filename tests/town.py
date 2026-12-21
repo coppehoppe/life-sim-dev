@@ -50,9 +50,9 @@ with sync_playwright() as pw:
     candidate = terrain()
     painted = {k for k in original if original[k]!=candidate[k]}
     expected = set(run("""MAPS.filter(m=>['住宅','街道'].includes(m.type)||
-                                       ['C0','C1'].includes(m.id)).map(m=>m.id)"""))
+                                       ['C0','C1','F1','NWW'].includes(m.id)).map(m=>m.id)"""))
     print("Repainted",len(painted),sorted(painted))
-    assert painted==expected and len(painted)==26
+    assert painted==expected and len(painted)==28
 
     for w,h in [(320,568),(390,844)]:
         page.set_viewport_size({"width":w,"height":h})
@@ -102,8 +102,9 @@ with sync_playwright() as pw:
                    Math.abs(player.x-x)>doorHalf(f)||!walkable(player.x,player.y,z))
                    throw Error('Door '+f.id);
                 const own=z===player.home&&f===m.facilities[homes[player.houseId-1].slot];
-                if($('homeRoom').open!==own||!!player.inside!==own)throw Error('Entry '+f.id);
-                if(own)$('roomExit').click();
+                if(!room.open||!player.inside||inOwnHome()!==own||
+                   currentHome.zone!==z||homeDoor(currentHome)!==f)throw Error('Entry '+f.id);
+                $('roomExit').click();
               }
               count++;
             }
@@ -145,7 +146,8 @@ with sync_playwright() as pw:
         if output:
             for zone,x,y in [("NWH1",190,258),("NEH2",510,258),("SWH3",820,258),
                              ("SEH4",740,1075),("NWR",520,660),("RE",520,660),
-                             ("C0",520,660),("C1",800,282)]:
+                             ("C0",520,660),("C1",800,282),
+                             ("F1",300,510),("NWW",745,280)]:
                 run("""([id,x,y])=>{
                   visit(lookup(id));player.x=x;player.y=y;player.dir='down';
                   Object.assign(people[66],{zone:area,x:x+62,y,inside:false,dir:'down',walking:false});
