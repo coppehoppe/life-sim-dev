@@ -15,7 +15,7 @@ with sync_playwright() as pw:
       let routes=0;
       const misses=[];
       for(const n of people.slice(1))n.inside=true;
-      for(const id of ['NWH1','NWR','C0','NWW','F1']){
+      for(const id of ['NWH1','NWH2','NWR','C0','NWW','F1']){
         const z=lookup(id),fs=MAPS[z].facilities;
         visit(z); draw();
         const pixels=streetLayer.getContext('2d').getImageData(0,0,MW,MH).data;
@@ -47,7 +47,7 @@ with sync_playwright() as pw:
           }
           return pairs;
         };
-        const pairs=id==='NWH1'?residential():
+        const pairs=northHomes(id)?residential():
           (id==='NWR'||id==='C0')?branches():
           id==='NWW'?[[gate('NWR'),gate('F1')],[gate('F1'),point(fs[0])]]:
           farmSlots.map(slot=>[gate('NWW'),slot]);
@@ -59,9 +59,9 @@ with sync_playwright() as pw:
           // A fixed destination avoids the allocator choosing a different free bed.
           route(n,nearest(...end));
           if(!n.path.length)throw Error('no route '+id);
-          if(id==='NWH1'){
+          if(northHomes(id)){
             const [u,v]=end;
-            if(u!==MW-20&&v!==20){
+            if(u!==MW-20&&v!==20&&v!==MH-20){
               [player.x,player.y]=start;
               // Every tested trip is long enough to use the residential streets.
               if(JSON.stringify(playerFacilityPath(end))!==JSON.stringify(n.path))
@@ -91,4 +91,4 @@ with sync_playwright() as pw:
       return {routes,misses};
     }""")
     print(result)
-    assert result=={'routes':2316,'misses':[]}
+    assert result=={'routes':2814,'misses':[]}

@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     page.goto('http://127.0.0.1/life-v12.html?art=town')
     page.wait_for_function("elapsed>0")
     page.evaluate("window.sounds=[];playKingdomEffect=k=>sounds.push(k)")
-    for code in ['C0','NWH1','NWR','NWW','F1']:
+    for code in ['C0','NWH1','NWH2','NWR','NWW','F1']:
         assert page.evaluate("""id=>{
           running=false;
           const z=lookup(id);
@@ -48,4 +48,4 @@ with sync_playwright() as pw:
           [player.x,player.y]=player.endpoint;player.path=[];arrive(player);
           return sounds.join()==='water';
         }""",code), code
-    print('PASS 5 districts, capacity, cancellation and reuse')
+    print('PASS 6 districts, capacity, cancellation and reuse')
