@@ -33,7 +33,21 @@ with sync_playwright() as pw:
             return lanes.flatMap((start,i)=>[...lanes.slice(i+1),...water,...near].map(end=>[start,end]));
           });
         };
-        const pairs=id==='NWH1'?fs.filter(f=>f.type==='建物').map(f=>[point(f),gate('NWR')]):
+        const residential=()=>{
+          const doors=fs.filter(f=>f.type==='建物').map(point);
+          const [x,y]=roadsideWell(z).drink;
+          const water=[x-28,x,x+28].map(a=>[a,y]);
+          const pairs=branches();
+          for(const fraction of [-1,0,1]){
+            const homes=doors.map(([a,b])=>[a+fraction*24,b]);
+            const gates=links[z].map(to=>gateLane(z,to,people[61],fraction*gateHalf(z,to)));
+            homes.forEach((start,i)=>{
+              for(const end of [...homes.slice(i+1),...water,...gates])pairs.push([start,end]);
+            });
+          }
+          return pairs;
+        };
+        const pairs=id==='NWH1'?residential():
           (id==='NWR'||id==='C0')?branches():
           id==='NWW'?[[gate('NWR'),gate('F1')],[gate('F1'),point(fs[0])]]:
           farmSlots.map(slot=>[gate('NWW'),slot]);
@@ -45,6 +59,19 @@ with sync_playwright() as pw:
           // A fixed destination avoids the allocator choosing a different free bed.
           route(n,nearest(...end));
           if(!n.path.length)throw Error('no route '+id);
+          if(id==='NWH1'){
+            const [u,v]=end;
+            if(u!==MW-20&&v!==20){
+              [player.x,player.y]=start;
+              // Every tested trip is long enough to use the residential streets.
+              if(JSON.stringify(playerFacilityPath(end))!==JSON.stringify(n.path))
+                throw Error('tap route differs '+[start,end]);
+            }
+            if((start[0]===MW-20&&end[1]===1071&&end[0]>520)||
+               (end[0]===MW-20&&start[1]===1071&&start[0]>520)){
+              if(n.path.some(([a,b])=>a<700))throw Error('backtracking from east gate');
+            }
+          }
           let [x,y]=start,miss=null;
           for(const [a,b] of n.path){
             if(!clearSegment(x,y,a,b))throw Error('blocked '+id);
@@ -64,4 +91,4 @@ with sync_playwright() as pw:
       return {routes,misses};
     }""")
     print(result)
-    assert result=={'routes':1924,'misses':[]}
+    assert result=={'routes':2316,'misses':[]}

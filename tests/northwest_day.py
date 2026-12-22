@@ -14,8 +14,8 @@ with sync_playwright() as pw:
       const worked=new Set(),fields=new Set(),drank=new Set();
       let peak=0,duplicates=0,waterDuplicates=0;
       const streets=new Map(),trips=new Map(),misses=[];
-      let samples=0,passing=0;
-      for(const code of ['NWR','C0']){
+      let samples=0,passing=0,homeSamples=0,homePassing=0;
+      for(const code of ['NWR','C0','NWH1']){
         const z=lookup(code);
         drawStreets(z);
         streets.set(z,streetLayer.getContext('2d').getImageData(0,0,MW,MH).data);
@@ -24,6 +24,15 @@ with sync_playwright() as pw:
       route=function(n,k){
         originalRoute(n,k);
         trips.delete(n);
+        if(!n.player&&MAPS[n.zone].id==='NWH1'&&n.endpoint){
+          const entry=n.y===20||n.x===MW-20;
+          const front=MAPS[n.zone].facilities.some(f=>{
+            if(!f.block)return false;
+            const [x,y]=point(f);
+            return Math.abs(n.x-x)<=34&&Math.abs(n.y-y)<=6;
+          });
+          if(entry||front)trips.set(n,n.zone);
+        }
         if(!n.player&&streets.has(n.zone)&&n.targetZone!=null&&n.targetZone!==n.zone&&n.endpoint&&
            (n.x===20||n.y===20||n.x===MW-20||n.y===MH-20))trips.set(n,n.zone);
       };
@@ -37,7 +46,12 @@ with sync_playwright() as pw:
           if(n.walking&&trips.get(n)===n.zone){
             samples++;
             const x=Math.round(n.x),y=Math.round(n.y);
-            if(people.some(o=>o!==n&&!o.inside&&o.zone===n.zone&&Math.hypot(n.x-o.x,n.y-o.y)<35))passing++;
+            const near=people.some(o=>o!==n&&!o.inside&&o.zone===n.zone&&Math.hypot(n.x-o.x,n.y-o.y)<35);
+            if(near)passing++;
+            if(MAPS[n.zone].id==='NWH1'){
+              homeSamples++;
+              if(near)homePassing++;
+            }
             if(!streets.get(n.zone)[(y*MW+x)*4+3]&&misses.length<10)
               misses.push([MAPS[n.zone].id,n.id,x,y,n.path[0]]);
           }
@@ -57,9 +71,9 @@ with sync_playwright() as pw:
         peak=Math.max(peak,jobs.size);
       }
       running=false;
-      return {samples,passing,misses,workers:worked.size,fields:[...fields],peak,duplicates,drank:drank.size,waterDuplicates};
+      return {samples,passing,homeSamples,homePassing,misses,workers:worked.size,fields:[...fields],peak,duplicates,drank:drank.size,waterDuplicates};
     }""")
     print(data)
     assert data['workers'] and len(data['fields'])==2 and data['peak']>=2
     assert not data['duplicates'] and not data['waterDuplicates']
-    assert data['passing'] and not data['misses'],data
+    assert data['homePassing'] and data['passing'] and not data['misses'],data
