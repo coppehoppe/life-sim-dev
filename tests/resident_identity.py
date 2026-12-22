@@ -27,9 +27,9 @@ with sync_playwright() as pw:
         }""")
         assert len(set(names))==240 and (not previous or names==previous)
         previous=names
-        residents=page.evaluate("people.filter(n=>!n.player&&[lookup('NWH1'),lookup('NWH2'),lookup('NWH3')].includes(n.home)).map(n=>n.id)")
-        assert len(residents)==68
-        for ident in [*residents,18,66]:
+        residents=page.evaluate("people.filter(n=>!n.player&&[lookup('NWH1'),lookup('NWH2'),lookup('NWH3'),lookup('NWH4')].includes(n.home)).map(n=>n.id)")
+        assert len(residents)==92
+        for ident in [*residents,24,66]:
             page.evaluate("""id=>{
               const n=people[id];
               for(const other of people)if(other!==player&&other!==n)other.inside=true;
@@ -38,13 +38,13 @@ with sync_playwright() as pw:
               startConversation(n);
             }""",ident)
             page.wait_for_function("$('conversation').open")
-            if ident!=18:
+            if ident!=24:
                 page.wait_for_function("$('portrait').classList.contains('painted')")
             assert page.inner_text('#conversationName')==names[ident]
             assert page.evaluate("""id=>{
               const p=$('portrait'),d=$('conversation'),r=p.getBoundingClientRect();
               if(d.scrollWidth>d.clientWidth||d.scrollHeight>d.clientHeight)return false;
-              if(id===18)return p.width===112&&!p.classList.contains('painted');
+              if(id===24)return p.width===112&&!p.classList.contains('painted');
               const c=document.createElement('canvas');
               c.width=c.height=320;
               c.getContext('2d').drawImage(paintings.get(id),0,0,320,320);

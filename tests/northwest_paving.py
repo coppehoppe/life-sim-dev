@@ -15,7 +15,7 @@ with sync_playwright() as pw:
       let routes=0;
       const misses=[];
       for(const n of people.slice(1))n.inside=true;
-      for(const id of ['NWH1','NWH2','NWH3','NWR','C0','NWW','F1']){
+      for(const id of ['NWH1','NWH2','NWH3','NWH4','NWR','C0','NWW','F1']){
         const z=lookup(id),fs=MAPS[z].facilities;
         visit(z); draw();
         const pixels=streetLayer.getContext('2d').getImageData(0,0,MW,MH).data;
@@ -91,4 +91,4 @@ with sync_playwright() as pw:
       return {routes,misses};
     }""")
     print(result)
-    assert result=={'routes':3312,'misses':[]}
+    assert result=={'routes':3718,'misses':[]}
