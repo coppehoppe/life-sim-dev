@@ -1062,6 +1062,49 @@ function westRoute(n,end){
     return u!==px||v!==py;
   });
 }
+// Join a cross street inside the gate, keeping the complete lane at the threshold.
+function plazaApproach(x,y,otherY){
+  if(y<=100||y>=MH-100){
+    const lane=x<340?160:x<700?520:880;
+    const inner=clamp(y,60,MH-60);
+    return [[x,inner],[lane,inner],[lane,y<=100?220:1100]];
+  }
+  if(x<=100||x>=MW-100){
+    const lane=clamp(x,60,MW-60);
+    return [[lane,y],[lane,y<440?220:y<880?660:1100]];
+  }
+  if(Math.abs(y-480)<=8&&x>=300&&x<=372)return [[160,480],[160,otherY<440?220:660]];
+  if(Math.abs(x-160)<=56||Math.abs(x-880)<=56){
+    const lane=x<520?160:880;
+    const row=YS.reduce((a,b)=>Math.abs(b-y)+Math.abs(b-otherY)<Math.abs(a-y)+Math.abs(a-otherY)?b:a);
+    return [[lane,y],[lane,row]];
+  }
+  return [[x,y<410?220:y<880?660:1100]];
+}
+function plazaRoute(n,end){
+  const [u,v]=end;
+  if(v===20&&n.y>=60&&n.y<=220&&Math.abs(n.x-u)<=48&&clearSegment(n.x,n.y,u,60))return [[u,60],end];
+  if(Math.min(n.y,v)>=60&&Math.hypot(n.x-u,n.y-v)<100&&clearSegment(n.x,n.y,u,v))return [end];
+  const start=plazaApproach(n.x,n.y,v),finish=plazaApproach(u,v,n.y);
+  const [x,y]=start.at(-1),[a,b]=finish.at(-1);
+  const turns=[];
+  if(y!==b){
+    // The fountain interrupts the middle avenue. Pass on the eastern apron.
+    if(x===520&&a===520&&Math.min(y,b)===220){
+      const bypass=[[520,360],[625,360],[625,600],[520,600]];
+      turns.push(...(y===220?bypass:bypass.reverse()));
+    }else{
+      const lanes=Math.min(y,b)===220?[160,880]:XS;
+      const cost=t=>Math.abs(t-x)+Math.abs(t-a);
+      const lane=lanes.reduce((p,q)=>cost(q)<cost(p)?q:p);
+      turns.push([lane,y],[lane,b]);
+    }
+  }
+  return [...start,...turns,...finish.reverse(),end].filter(([px,py],i,path)=>{
+    const [sx,sy]=i?path[i-1]:[n.x,n.y];
+    return px!==sx||py!==sy;
+  });
+}
 function route(n,k){navZone=n.zone;releaseLock(n);n.inside=false;n.path=[];n.walking=true;n.blocked=0;n.stall=0;n.detour=null;n.endpoint=null;let p=bfs(nearest(n.x,n.y),k,n).map(i=>{let [x,y]=nodes[i],id=people.indexOf(n);return [x+(id%5-2)*6,y+(Math.floor(id/5)%5-2)*6]});if(n.targetZone!==undefined&&n.zone!==n.targetZone){n.endpoint=portal(n);p.push(n.endpoint)}else if(n.zone===FARM&&n.nextAction==='仕事'){
     n.endpoint=farmDestination(n);
   }else if(n.player&&n.zone===MARKET&&n.nextAction==='移動'&&k===1){
@@ -1069,6 +1112,8 @@ function route(n,k){navZone=n.zone;releaseLock(n);n.inside=false;n.path=[];n.wal
   }else if(indoorAct(n.nextAction)||['遊び','納品'].includes(n.nextAction)||(n.zone===SCHOOL&&schoolActivities[n.nextAction])){n.endpoint=door(n);p.push(n.endpoint)}else if(n.nextAction==='飲水'){n.endpoint=n.waterTarget||waterSpot(n);p.push(n.endpoint)}else if(!n.player&&n.nextAction==='交流'){p.push(socialSpot(n,k))}if(n.endpoint)p=[n.endpoint];else if(!walkable(...p[p.length-1]))p=[spawn(n.zone)];
 if(n.endpoint&&MAPS[n.zone].id==='NWR'){
   p=westRoute(n,n.endpoint);
+}else if(n.endpoint&&MAPS[n.zone].id==="C0"){
+  p=plazaRoute(n,n.endpoint);
 }else if(n.endpoint&&(n.zone===FARM||['NWW','NWH1'].includes(MAPS[n.zone].id))){
   p=ruralWaypoints(n,n.endpoint);
 }else if(!n.player){
@@ -1301,6 +1346,7 @@ function drawStreets(z){
       line(327,420,520,420);
       line(795,660,795,508);
     }else if(square){
+      line(160,480,364,480);
       for(const x of XS)line(x,20,x,MH-20);
       for(const y of YS)line(160,y,880,y);
       for(const to of links[z]){
@@ -1335,7 +1381,7 @@ function drawStreets(z){
       else if(y===20)line(x,0,x,topGateDepth(z,x));
       else line(x,MH,x,MH-60);
     }
-    if(m.id==='NWR'){
+    if(square||m.id==='NWR'){
       // Flare the first 60px of each threshold to cover the full selectable lane.
       const mouths=new Path2D();
       for(const to of links[z]){

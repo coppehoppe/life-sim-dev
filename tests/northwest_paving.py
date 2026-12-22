@@ -15,22 +15,26 @@ with sync_playwright() as pw:
       let routes=0;
       const misses=[];
       for(const n of people.slice(1))n.inside=true;
-      for(const id of ['NWH1','NWR','NWW','F1']){
+      for(const id of ['NWH1','NWR','C0','NWW','F1']){
         const z=lookup(id),fs=MAPS[z].facilities;
         visit(z); draw();
         const pixels=streetLayer.getContext('2d').getImageData(0,0,MW,MH).data;
         const gate=code=>gatePoint(z,lookup(code));
         const branches=()=>{
-          const gates=MAPS[z].exits.map(e=>gate(e.to));
+          const gates=links[z];
           const [x,y]=roadsideWell(z).drink;
           const water=[x-28,x,x+28].map(u=>[u,y]);
-          return [-80,-64,0,64,80].flatMap(offset=>{
-            const lanes=gates.map(([u,v])=>v===20||v===MH-20?[u+offset,v]:[u,v+offset]);
-            return lanes.flatMap((start,i)=>[...lanes.slice(i+1),...water].map(end=>[start,end]));
+          return [-1,-.8,0,.8,1].flatMap(fraction=>{
+            const lanes=gates.map(to=>{
+              const [u,v]=gatePoint(z,to),offset=fraction*gateHalf(z,to);
+              return v===20||v===MH-20?[u+offset,v]:[u,v+offset];
+            });
+            const near=id==='C0'&&fraction===0?water.flatMap(([a,b])=>[[a-3,b-2],[a+3,b+2]]):[];
+            return lanes.flatMap((start,i)=>[...lanes.slice(i+1),...water,...near].map(end=>[start,end]));
           });
         };
         const pairs=id==='NWH1'?fs.filter(f=>f.type==='建物').map(f=>[point(f),gate('NWR')]):
-          id==='NWR'?branches():
+          (id==='NWR'||id==='C0')?branches():
           id==='NWW'?[[gate('NWR'),gate('F1')],[gate('F1'),point(fs[0])]]:
           farmSlots.map(slot=>[gate('NWW'),slot]);
         for(const pair of pairs)for(const reverse of [false,true]){
@@ -60,4 +64,4 @@ with sync_playwright() as pw:
       return {routes,misses};
     }""")
     print(result)
-    assert result=={'routes':1054,'misses':[]}
+    assert result=={'routes':1924,'misses':[]}
