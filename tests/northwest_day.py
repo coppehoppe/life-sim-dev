@@ -14,8 +14,8 @@ with sync_playwright() as pw:
       const worked=new Set(),fields=new Set(),drank=new Set();
       let peak=0,duplicates=0,waterDuplicates=0;
       const streets=new Map(),trips=new Map(),misses=[];
-      let samples=0,passing=0,homeSamples=0,homePassing=0,secondSamples=0,secondPassing=0;
-      for(const code of ['NWR','C0','NWH1','NWH2']){
+      let samples=0,passing=0,homeSamples=0,homePassing=0,secondSamples=0,secondPassing=0,thirdSamples=0,thirdPassing=0;
+      for(const code of ['NWR','C0','NWH1','NWH2','NWH3']){
         const z=lookup(code);
         drawStreets(z);
         streets.set(z,streetLayer.getContext('2d').getImageData(0,0,MW,MH).data);
@@ -56,6 +56,10 @@ with sync_playwright() as pw:
               secondSamples++;
               if(near)secondPassing++;
             }
+            if(MAPS[n.zone].id==='NWH3'){
+              thirdSamples++;
+              if(near)thirdPassing++;
+            }
             if(!streets.get(n.zone)[(y*MW+x)*4+3]&&misses.length<10)
               misses.push([MAPS[n.zone].id,n.id,x,y,n.path[0]]);
           }
@@ -75,9 +79,9 @@ with sync_playwright() as pw:
         peak=Math.max(peak,jobs.size);
       }
       running=false;
-      return {samples,passing,homeSamples,homePassing,secondSamples,secondPassing,misses,workers:worked.size,fields:[...fields],peak,duplicates,drank:drank.size,waterDuplicates};
+      return {samples,passing,homeSamples,homePassing,secondSamples,secondPassing,thirdSamples,thirdPassing,misses,workers:worked.size,fields:[...fields],peak,duplicates,drank:drank.size,waterDuplicates};
     }""")
     print(data)
     assert data['workers'] and len(data['fields'])==2 and data['peak']>=2
     assert not data['duplicates'] and not data['waterDuplicates']
-    assert data['secondSamples'] and data['homePassing'] and data['passing'] and not data['misses'],data
+    assert data['thirdSamples'] and data['secondSamples'] and data['homePassing'] and data['passing'] and not data['misses'],data

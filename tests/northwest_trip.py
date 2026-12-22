@@ -34,7 +34,7 @@ with sync_playwright() as pw:
               return [r.left+(x-camX)*r.width/cv.width,r.top+(y-camY)*r.height/cv.height,
                       x>=camX&&x<camX+cv.width&&y>=camY&&y<camY+cv.height];
             }""",[x,y])
-            assert xy[2],xy
+            assert xy[2],(x,y,xy,run('[player.x,player.y,camX,camY,cv.height]'))
             page.touchscreen.tap(*xy[:2])
         page.tap('#rest')
         assert run('stepTrip(()=>room.open&&inOwnHome())')=='C0/NWR/NWH1'
@@ -87,3 +87,34 @@ with sync_playwright() as pw:
           return !room.open&&!player.inside&&player.zone===lookup('NWH2')&&Math.hypot(player.x-x,player.y-y)<8;
         }""")
         print(width,'NWH2 farm round trip and visit PASS',flush=True)
+
+        # From house 11 follow the lower lane to the westernmost south gate.
+        for x,y in [(375,671),(520,671),(520,780),(520,890),(520,1000),(520,1100),(355,1100),(195,1100),(160,1210)]:
+            tap_map(x,y)
+            run('stepTrip(()=>!player.path.length)')
+        tap_map(160,1290)
+        assert run("stepTrip(()=>area===lookup('NWH3')&&!player.walking)")=='NWH2/NWH3'
+        tap_map(345,770)
+        assert run('stepTrip(()=>player.action==="飲水")')=='NWH3'
+        assert run('Math.abs(player.x-345)<36&&Math.abs(player.y-820)<8')
+        page.tap('#work')
+        assert run('stepTrip(()=>player.action==="仕事"&&farmReserved(player))')=='NWH3/NWR/NWW/F1'
+        run('stepTrip(()=>player.work>=4)')
+        # Turn off the homeward route at the junction using only map taps.
+        page.tap('#rest')
+        assert run("stepTrip(()=>area===lookup('NWR'))")=='F1/NWW/NWR'
+        for x,y in [(160,660),(160,770),(160,880),(160,990),(160,1100),(160,1210)]:
+            tap_map(x,y)
+            run('stepTrip(()=>!player.path.length)')
+        tap_map(160,1290)
+        assert run("stepTrip(()=>area===lookup('NWH3')&&!player.walking)")=='NWR/NWH3'
+        tap_map(660,671)
+        run('stepTrip(()=>!player.path.length)')
+        tap_map(800,605)
+        run('stepTrip(()=>room.open&&currentHome.id===19)')
+        page.tap('#roomExit')
+        assert run("""()=>{
+          const [x,y]=point(MAPS[area].facilities[4]);
+          return !room.open&&!player.inside&&player.zone===lookup('NWH3')&&Math.hypot(player.x-x,player.y-y)<8;
+        }""")
+        print(width,'NWH3 farm round trip and visit PASS',flush=True)
